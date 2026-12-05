@@ -1,0 +1,550 @@
+import { AppInfo, AppRow, AppearanceSettings, CellInfo, ChoiceInfo, IconPackInfo, LauncherButton,
+    LauncherSettings, MenuAction, MenuEntry, MenuRow, Origin, Panel, SectionInfo, Symbol, Theme,
+    Caption, WidgetChoice, WidgetInfo, WidgetRect } from "components.slint";
+import { DrawerView, FolderView } from "drawer.slint";
+import { HomeScreen } from "home.slint";
+import { AppPicker, Entry, PanelFrame, SettingsPanel } from "panels.slint";
+import { WidgetTile } from "widgets.slint";
+
+export { AppRow, AppearanceSettings, CellInfo, ChoiceInfo, IconPackInfo, LauncherSettings, MenuAction,
+    MenuEntry, Origin, Panel, SectionInfo, Theme, WidgetChoice, WidgetInfo, WidgetRect }
+export { AppInfo, FolderInfo } from "components.slint";
+
+export component AppWindow inherits Window {
+    title: "HyperLaunch";
+    background: transparent;
+    preferred-width: 420px;
+    preferred-height: 860px;
+
+    in property <length> safe-top;
+    in property <length> safe-bottom;
+    in property <LauncherSettings> options;
+    in property <bool> system-dark;
+    in property <[CellInfo]> home-cells;
+    in property <[CellInfo]> dock-apps;
+    in property <int> page;
+    in property <int> page-count: 1;
+    in property <bool> drawer-open;
+    in property <bool> drawer-loading;
+    in property <bool> hidden-open;
+    in property <bool> authentication-pending;
+    in property <[AppRow]> drawer-rows;
+    in property <[AppInfo]> recent-apps;
+    in property <[SectionInfo]> sections;
+    in property <[ChoiceInfo]> tabs;
+    in property <string> empty-text;
+    in property <int> reset-scroll;
+    in-out property <string> query;
+    out property <bool> search-focused: drawer.search-focused;
+
+    in property <string> folder-name;
+    in property <color> folder-color;
+    in property <[AppRow]> folder-rows;
+    in property <[WidgetInfo]> widgets;
+    in property <bool> editing-home;
+    in property <[WidgetChoice]> widget-choices;
+    in property <AppearanceSettings> appearance;
+    in property <[IconPackInfo]> icon-packs;
+    in property <string> icon-cache-info;
+    in property <string> icon-editor-name;
+    in property <string> icon-editor-label;
+    in-out property <Panel> panel: Panel.closed;
+    in property <string> panel-title;
+    in property <[MenuEntry]> menu-entries;
+    in property <[ChoiceInfo]> choices;
+    in property <[ChoiceInfo]> picker-apps;
+    in property <string> picker-empty-text;
+    in-out property <string> picker-query;
+    in property <bool> editing-existing;
+    in-out property <string> editor-name;
+    in-out property <color> editor-color: #5B7FA6;
+    in property <string> toast-text;
+
+    callback pick-app(int);
+    callback picker-search-changed();
+    callback choose-app(string);
+    callback search-changed(string);
+    callback select-tab(string);
+    callback change-page(int);
+    callback pull-down(bool);
+    callback launch(string);
+    callback open-folder(string);
+    callback close-folder();
+    callback open-folder-menu();
+    callback folder-menu(string);
+    callback extract-from-folder(string);
+    callback app-menu(string, Origin, int);
+    callback move-cell(Origin, int, Origin, int, bool);
+    callback menu-action(MenuAction);
+    callback home-menu();
+    callback show-settings();
+    callback save-settings(LauncherSettings);
+    callback system-screen(int);
+    callback reveal-hidden();
+    callback close-panel();
+    callback new-folder();
+    callback choose-folder(string);
+    callback save-folder();
+    callback confirm-delete-folder();
+    callback show-categories();
+    callback edit-category(string);
+    callback save-category();
+    callback toggle-category(string);
+    callback confirm-delete-category();
+    callback save-accent(color);
+    callback reset-accent();
+    callback save-appearance(AppearanceSettings);
+    callback import-icon-pack();
+    callback delete-icon-pack(string);
+    callback clear-icon-cache();
+    callback choose-custom-icon(string);
+    callback reset-custom-icon(string);
+    callback close-icon-editor();
+    callback widget-rect(WidgetRect);
+    callback show-widgets();
+    callback choose-widget(string);
+    callback remove-widget(string);
+    callback resize-widget(string, int);
+    callback move-widget(string, int);
+
+    public function blur-search() { drawer.blur-search(); }
+
+    if root.options.drawer-mode == 0: HomeScreen {
+        width: root.width;
+        height: root.height;
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        columns: root.options.columns;
+        rows: root.options.rows;
+        icon-size: root.options.icon-size * 1px;
+        page: root.page;
+        page-count: root.page-count;
+        cells: root.home-cells;
+        dock-apps: root.dock-apps;
+        widgets: root.widgets;
+        editing: root.editing-home;
+        widgets-active: root.panel == Panel.closed && root.folder-name == "";
+        widget-rect(rect) => { root.widget-rect(rect); }
+        remove-widget(id) => { root.remove-widget(id); }
+        resize-widget(id, delta) => { root.resize-widget(id, delta); }
+        move-widget(id, cell) => { root.move-widget(id, cell); }
+        pick-app(slot) => { root.pick-app(slot); }
+        home-menu => { root.home-menu(); }
+        change-page(delta) => { root.change-page(delta); }
+        pull-down(right-side) => { root.pull-down(right-side); }
+        launch(key) => { root.launch(key); }
+        open-folder(id) => { root.open-folder(id); }
+        app-menu(key, origin, slot) => { root.app-menu(key, origin, slot); }
+        folder-menu(id) => { root.folder-menu(id); }
+        move-cell(from-origin, from, to-origin, to, group) => {
+            root.move-cell(from-origin, from, to-origin, to, group);
+        }
+    }
+
+    drawer := DrawerView {
+        visible: root.options.drawer-mode == 1;
+        width: root.width;
+        height: root.height;
+        open: root.drawer-open;
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        icon-size: root.options.icon-size * 1px;
+        columns: root.options.columns;
+        light: Theme.light-drawer(root.options.drawer-tone, root.system-dark);
+        tint: Theme.drawer-color(root.options.drawer-tone, root.system-dark);
+        tint-opacity: root.options.drawer-opacity / 100;
+        loading: root.drawer-loading;
+        unlocked: root.hidden-open;
+        authentication-pending: root.authentication-pending;
+        rows: root.drawer-rows;
+        recent-apps: root.recent-apps;
+        sections: root.sections;
+        tabs: root.tabs;
+        empty-text: root.empty-text;
+        reset-scroll: root.reset-scroll;
+        query <=> root.query;
+        launch(key) => { root.launch(key); }
+        app-menu(key) => { root.app-menu(key, Origin.drawer, -1); }
+        select-tab(id) => { root.select-tab(id); }
+        edit-query(query) => { root.search-changed(query); }
+        hidden => { root.reveal-hidden(); }
+        categories => { root.show-categories(); }
+        settings => { root.show-settings(); }
+    }
+
+    if root.panel == Panel.app-picker || root.panel == Panel.hidden-apps: AppPicker {
+        title: root.panel-title;
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        light: !root.system-dark;
+        unlocked: root.panel == Panel.hidden-apps;
+        apps: root.picker-apps;
+        empty-text: root.picker-empty-text;
+        query <=> root.picker-query;
+        close => { root.close-panel(); }
+        search-changed => { root.picker-search-changed(); }
+        choose(key) => { root.choose-app(key); }
+    }
+
+    if root.folder-name != "": FolderView {
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        folder-name: root.folder-name;
+        tint: root.folder-color;
+        rows: root.folder-rows;
+        icon-size: root.options.icon-size * 1px;
+        columns: min(root.options.columns, 4);
+        light: !root.system-dark;
+        close => { root.close-folder(); }
+        menu => { root.open-folder-menu(); }
+        launch(key) => { root.launch(key); }
+        app-menu(key) => { root.app-menu(key, Origin.folder, -1); }
+        extract-app(key) => { root.extract-from-folder(key); }
+    }
+
+    if root.panel == Panel.settings: SettingsPanel {
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        light: !root.system-dark;
+        options: root.options;
+        appearance: root.appearance;
+        icon-packs: root.icon-packs;
+        icon-cache-info: root.icon-cache-info;
+        system-dark: root.system-dark;
+        authentication-pending: root.authentication-pending;
+        close => { root.close-panel(); }
+        save(settings) => { root.save-settings(settings); }
+        save-accent(accent) => { root.save-accent(accent); }
+        reset-accent => { root.reset-accent(); }
+        save-appearance(appearance) => { root.save-appearance(appearance); }
+        import-icon-pack => { root.import-icon-pack(); }
+        delete-icon-pack(id) => { root.delete-icon-pack(id); }
+        clear-icon-cache => { root.clear-icon-cache(); }
+        system-screen(screen) => { root.system-screen(screen); }
+        categories => { root.show-categories(); }
+        hidden => { root.reveal-hidden(); }
+    }
+
+    if root.panel == Panel.actions: PanelFrame {
+        title: root.panel-title;
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        light: !root.system-dark;
+        close => { root.close-panel(); }
+        for item in root.menu-entries: MenuRow {
+            label: item.label;
+            danger: item.danger;
+            light: !root.system-dark;
+            clicked => { root.menu-action(item.action); }
+        }
+    }
+
+    if root.panel == Panel.folder-picker: PanelFrame {
+        title: "In Ordner ablegen";
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        light: !root.system-dark;
+        close => { root.close-panel(); }
+        for item in root.choices: MenuRow {
+            label: item.label;
+            selected: item.selected;
+            enabled: !item.selected;
+            light: !root.system-dark;
+            has-glyph: true;
+            glyph: item.selected ? @image-url("icons/check.svg") : @image-url("icons/plus.svg");
+            clicked => { root.choose-folder(item.id); }
+        }
+        MenuRow {
+            label: "Neuer Ordner";
+            light: !root.system-dark;
+            has-glyph: true;
+            glyph: @image-url("icons/plus.svg");
+            clicked => { root.new-folder(); }
+        }
+    }
+
+    if root.panel == Panel.folder-editor: PanelFrame {
+        title: root.panel-title;
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        light: !root.system-dark;
+        top-aligned: true;
+        close => { root.close-panel(); }
+        Entry {
+            value <=> root.editor-name;
+            placeholder: "Ordnername";
+            light: !root.system-dark;
+            accepted => { root.save-folder(); }
+        }
+        Caption { text: "Ordnerfarbe"; light: !root.system-dark; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: space-between;
+            for tint in [#5B7FA6, #6FA287, #8E7CC3, #C29A4B, #C46A72, #6399B4]: Rectangle {
+                width: 46px;
+                height: 46px;
+                border-radius: 23px;
+                border-width: root.editor-color == tint ? 2px : 0px;
+                border-color: tint;
+                background: root.editor-color == tint ? tint.with-alpha(0.18) : transparent;
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 34px;
+                    height: self.width;
+                    border-radius: 17px;
+                    background: tint;
+                    if root.editor-color == tint: Symbol {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        size: 16px;
+                        source: @image-url("icons/check.svg");
+                        tint: tint == #C29A4B ? #15161A : #FFFFFF;
+                    }
+                }
+                TouchArea { clicked => { root.editor-color = tint; } }
+            }
+        }
+        LauncherButton {
+            height: 50px;
+            label: "Ordner speichern";
+            selected: true;
+            horizontal-stretch: 1;
+            clicked => { root.save-folder(); }
+        }
+    }
+
+    if root.panel == Panel.category-manager: PanelFrame {
+        title: "Eigene Kategorien";
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        light: !root.system-dark;
+        close => { root.close-panel(); }
+        Caption {
+            light: !root.system-dark;
+            text: "Apps lassen sich über ihr Kontextmenü einer Kategorie zuordnen.";
+        }
+        for item in root.choices: MenuRow {
+            label: item.label;
+            light: !root.system-dark;
+            has-glyph: true;
+            glyph: @image-url("icons/next.svg");
+            clicked => { root.edit-category(item.id); }
+        }
+        MenuRow {
+            label: "Neue Kategorie";
+            light: !root.system-dark;
+            has-glyph: true;
+            glyph: @image-url("icons/plus.svg");
+            clicked => { root.edit-category(""); }
+        }
+    }
+
+    if root.panel == Panel.category-picker: PanelFrame {
+        title: "Kategorien zuordnen";
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        light: !root.system-dark;
+        close => { root.close-panel(); }
+        for item in root.choices: MenuRow {
+            label: item.label;
+            selected: item.selected;
+            light: !root.system-dark;
+            has-glyph: true;
+            glyph: item.selected ? @image-url("icons/check.svg") : @image-url("icons/plus.svg");
+            clicked => { root.toggle-category(item.id); }
+        }
+        MenuRow {
+            label: "Neue Kategorie";
+            light: !root.system-dark;
+            has-glyph: true;
+            glyph: @image-url("icons/plus.svg");
+            clicked => { root.edit-category(""); }
+        }
+    }
+
+    if root.panel == Panel.category-editor: PanelFrame {
+        title: root.panel-title;
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        light: !root.system-dark;
+        top-aligned: true;
+        close => { root.close-panel(); }
+        Entry {
+            value <=> root.editor-name;
+            placeholder: "Kategoriename";
+            light: !root.system-dark;
+            accepted => { root.save-category(); }
+        }
+        LauncherButton {
+            height: 50px;
+            label: "Kategorie speichern";
+            selected: true;
+            horizontal-stretch: 1;
+            clicked => { root.save-category(); }
+        }
+        if root.editing-existing: MenuRow {
+            label: "Kategorie löschen …";
+            danger: true;
+            light: !root.system-dark;
+            clicked => { root.panel = Panel.delete-category; }
+        }
+    }
+
+    if root.panel == Panel.delete-folder || root.panel == Panel.delete-category: PanelFrame {
+        title: root.panel == Panel.delete-folder ? "Ordner löschen?" : "Kategorie löschen?";
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        light: !root.system-dark;
+        close => { root.close-panel(); }
+        Caption {
+            light: !root.system-dark;
+            text: "Die Apps bleiben installiert und werden nicht gelöscht.";
+        }
+        LauncherButton {
+            height: 50px;
+            label: "Löschen";
+            danger: true;
+            selected: true;
+            horizontal-stretch: 1;
+            clicked => {
+                if root.panel == Panel.delete-folder {
+                    root.confirm-delete-folder();
+                } else {
+                    root.confirm-delete-category();
+                }
+            }
+        }
+    }
+
+    if root.panel == Panel.widget-picker: PanelFrame {
+        title: "Widget hinzufügen";
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        light: !root.system-dark;
+        close => { root.close-panel(); }
+        Caption {
+            light: !root.system-dark;
+            text: "Android-Widgets werden über der Startseite angezeigt. Zum Verschieben oder Entfernen den Bearbeitungsmodus öffnen.";
+        }
+        for choice in root.widget-choices: Rectangle {
+            height: 72px;
+            border-radius: 16px;
+            background: !root.system-dark ? Theme.surface-light : Theme.surface;
+            border-width: 1px;
+            border-color: !root.system-dark ? Theme.hairline-light : Theme.hairline;
+            clip: true;
+            HorizontalLayout {
+                padding: 10px;
+                spacing: 12px;
+                Rectangle {
+                    width: 48px;
+                    height: 48px;
+                    border-radius: 12px;
+                    background: !root.system-dark ? Theme.surface-elevated-light : Theme.surface-elevated;
+                    clip: true;
+                    if choice.has-preview: Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: choice.preview;
+                        image-fit: contain;
+                    }
+                    if !choice.has-preview: Symbol {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("icons/apps.svg");
+                        size: 22px;
+                        tint: Theme.accent;
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 3px;
+                    Text {
+                        text: choice.label;
+                        color: !root.system-dark ? Theme.ink : Theme.paper;
+                        font-size: 14px;
+                        font-weight: 650;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: choice.description;
+                        color: !root.system-dark ? Theme.muted-light : Theme.muted;
+                        font-size: 11px;
+                        overflow: elide;
+                    }
+                }
+                LauncherButton {
+                    width: 40px;
+                    height: 40px;
+                    light: !root.system-dark;
+                    label: "Widget hinzufügen";
+                    icon-only: true;
+                    has-glyph: true;
+                    glyph: @image-url("icons/plus.svg");
+                    clicked => { root.choose-widget(choice.id); }
+                }
+            }
+        }
+        if root.widget-choices.length == 0: Caption {
+            light: !root.system-dark;
+            text: "Keine Android-Widgets gefunden.";
+        }
+    }
+
+    if root.panel == Panel.icon-editor: PanelFrame {
+        title: "App-Icon";
+        safe-top: root.safe-top;
+        safe-bottom: root.safe-bottom;
+        light: !root.system-dark;
+        close => { root.close-icon-editor(); }
+        Caption {
+            light: !root.system-dark;
+            text: root.icon-editor-label;
+        }
+        LauncherButton {
+            height: 48px;
+            horizontal-stretch: 1;
+            label: "Eigenes Bild auswählen";
+            selected: true;
+            clicked => { root.choose-custom-icon(root.icon-editor-name); }
+        }
+        LauncherButton {
+            height: 44px;
+            horizontal-stretch: 1;
+            label: "Original-Icon wiederherstellen";
+            clicked => { root.reset-custom-icon(root.icon-editor-name); }
+        }
+    }
+    if root.toast-text != "": Rectangle {
+        width: min(root.width - 36px, 396px);
+        height: 46px;
+        x: (root.width - self.width) / 2;
+        y: root.height - root.safe-bottom - self.height - 16px;
+        border-radius: 23px;
+        border-width: 1px;
+        border-color: Theme.hairline-strong;
+        background: #1B1D21F2;
+
+        Rectangle {
+            x: 16px;
+            y: (parent.height - self.height) / 2;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.accent;
+        }
+        Text {
+            x: 32px;
+            width: parent.width - 46px;
+            height: parent.height;
+            text: root.toast-text;
+            color: Theme.paper;
+            font-size: 13.5px;
+            font-weight: 500;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+    }
+}

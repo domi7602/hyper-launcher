@@ -1,0 +1,884 @@
+export struct AppInfo {
+    key: string,
+    label: string,
+    icon: image,
+    has-icon: bool,
+    initial: string,
+    tint: color,
+    badge: int,
+}
+
+export struct FolderInfo {
+    id: string,
+    name: string,
+    tint: color,
+    preview: [AppInfo],
+}
+
+export struct AppearanceSettings {
+    accent-source: int,
+    icon-shape: int,
+    icon-pack: string,
+}
+
+export struct IconPackInfo {
+    id: string,
+    name: string,
+    icons: int,
+}
+
+export struct WidgetInfo {
+    id: string,
+    label: string,
+    cell: int,
+    span-x: int,
+    span-y: int,
+    android-id: int,
+    available: bool,
+}
+
+export struct WidgetRect {
+    id: string,
+    android-id: int,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+    visible: bool,
+}
+
+export struct WidgetChoice {
+    id: string,
+    label: string,
+    description: string,
+    preview: image,
+    has-preview: bool,
+}
+
+export struct CellInfo {
+    slot: int,
+    app: AppInfo,
+    folder: FolderInfo,
+    widget: WidgetInfo,
+    reserved: bool,
+}
+
+export struct AppRow {
+    apps: [AppInfo],
+}
+
+export struct SectionInfo {
+    label: string,
+    row: int,
+}
+
+export struct ChoiceInfo {
+    id: string,
+    label: string,
+    selected: bool,
+}
+
+export enum Origin { drawer, workspace, dock, folder }
+export enum Panel {
+    closed, settings, actions, app-picker, hidden-apps, folder-editor, folder-picker, category-manager,
+    category-editor, category-picker, delete-folder, delete-category, widget-picker, icon-editor,
+}
+
+export enum MenuAction {
+    add-home, remove-home, pin, unpin, add-folder, remove-from-folder, categories,
+    hide, unhide, details, uninstall, previous-page, next-page, edit-folder, delete-folder,
+    home-settings, new-folder, add-app, open-app, customize-icon, reset-icon, add-widget, edit-home,
+}
+
+export struct MenuEntry {
+    action: MenuAction,
+    label: string,
+    danger: bool,
+}
+
+export struct LauncherSettings {
+    columns: int,
+    rows: int,
+    icon-size: int,
+    drawer-mode: int,
+    drawer-tone: int,
+    drawer-opacity: int,
+    automatic-categories: bool,
+    badges: bool,
+}
+
+// Ruhiges, flaches Theme: neutrales Graphit-Dunkel und warmes Porzellan-Hell.
+// Flächen sind Vollfarben; Farbverlauf und Schatten gibt es nur für Lesbarkeit
+// über dem Hintergrundbild bzw. für schwebende Ebenen (Blatt, Ordnerkarte).
+export global Theme {
+    out property <color> panel: #121317;
+    out property <color> panel-solid: #121317;
+    out property <color> panel-top: #121317;
+    out property <color> panel-light: #F5F5F2;
+    out property <color> panel-light-solid: #F5F5F2;
+    out property <color> panel-light-top: #F5F5F2;
+
+    out property <color> surface: #1B1D21;
+    out property <color> surface-elevated: #26282E;
+    out property <color> surface-light: #FFFFFF;
+    out property <color> surface-elevated-light: #E9E9E4;
+
+    out property <color> pressed: #2E3036;
+    out property <color> pressed-light: #DFDFDA;
+
+    out property <color> paper: #F2F2EF;
+    out property <color> ink: #15161A;
+    out property <color> muted: #9CA0A8;
+    out property <color> muted-light: #66686E;
+
+    out property <color> hairline: #FFFFFF14;
+    out property <color> hairline-light: #15161A12;
+    out property <color> hairline-strong: #FFFFFF29;
+    out property <color> hairline-strong-light: #15161A21;
+
+    in-out property <color> accent: #4F8BFF;
+    in-out property <color> accent-ink: #FFFFFF;
+    out property <color> accent-deep: self.accent.darker(0.18);
+    out property <color> accent-soft: self.accent.with-alpha(0.16);
+    out property <color> accent-soft-light: self.accent.with-alpha(0.11);
+
+    out property <color> success: #5FB287;
+    out property <color> danger: #E37A80;
+    out property <color> danger-deep: #C2434D;
+    out property <color> danger-light: #B83A44;
+
+    out property <color> scrim: #05070CB3;
+    out property <color> scrim-light: #0A0F1A66;
+    out property <color> label-scrim: #10121659;
+    out property <color> shadow: #00000059;
+    out property <color> shadow-light: #0F172A24;
+
+    public pure function light-drawer(tone: int, system-dark: bool) -> bool {
+        return tone == 2 || (tone == 0 && !system-dark);
+    }
+
+    public pure function drawer-color(tone: int, system-dark: bool) -> color {
+        return tone == 3 ? #141A26
+            : self.light-drawer(tone, system-dark) ? self.panel-light-solid : self.panel-solid;
+    }
+
+    public pure function tile-icon-size(width: length, height: length, requested: length, labeled: bool) -> length {
+        return max(12px, min(requested, width - 10px, height - (labeled ? 24px : 6px)));
+    }
+
+    public pure function tile-icon-top(height: length, size: length, labeled: bool) -> length {
+        return max(0px, (height - size - (labeled ? 23px : 0px)) / 2);
+    }
+}
+
+export component Symbol inherits Image {
+    in property <bool> has-glyph: true;
+    in property <length> size: 20px;
+    in property <color> tint: Theme.paper;
+    width: root.has-glyph ? root.size : 0px;
+    height: root.has-glyph ? root.size : 0px;
+    image-fit: contain;
+    colorize: root.tint;
+}
+
+export component LauncherButton inherits Rectangle {
+    in property <string> label;
+    in property <image> glyph;
+    in property <bool> has-glyph: false;
+    in property <bool> icon-only: false;
+    in property <bool> left-aligned: false;
+    in property <bool> quiet: false;
+    in property <length> label-size: 13.5px;
+    in property <bool> selected: false;
+    in property <bool> danger: false;
+    in property <bool> light: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    private property <color> action-fill: root.danger
+        ? (root.light ? Theme.danger-light : Theme.danger) : Theme.accent;
+    private property <color> ink: root.selected ? Theme.accent-ink
+        : root.danger ? (root.light ? Theme.danger-light : Theme.danger)
+        : root.light ? Theme.ink : Theme.paper;
+    private property <color> fill: root.light ? Theme.surface-elevated-light : Theme.surface-elevated;
+    private property <color> line: root.light ? Theme.hairline-light : Theme.hairline;
+
+    min-width: 40px;
+    min-height: 40px;
+    preferred-width: root.icon-only ? 40px : title.preferred-width + (root.has-glyph ? 48px : 28px);
+    preferred-height: 46px;
+    border-radius: root.icon-only ? min(self.width, self.height) / 2 : 12px;
+    border-width: root.quiet || root.selected ? 0px : 1px;
+    border-color: line;
+    background: root.selected
+        ? (touch.pressed ? root.action-fill.darker(0.08) : root.action-fill)
+        : touch.pressed ? (root.light ? Theme.pressed-light : Theme.pressed)
+        : root.quiet && !touch.has-hover ? transparent : fill;
+    opacity: root.enabled ? 1 : 0.35;
+    animate opacity { duration: 120ms; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled { root.clicked(); }
+    }
+
+    Symbol {
+        has-glyph: root.has-glyph;
+        x: root.icon-only ? (parent.width - self.width) / 2 : 14px;
+        y: (parent.height - self.height) / 2;
+        size: 19px;
+        source: root.glyph;
+        tint: root.ink;
+    }
+
+    title := Text {
+        visible: !root.icon-only;
+        x: root.has-glyph ? 42px : 14px;
+        width: max(0px, parent.width - self.x - 14px);
+        height: parent.height;
+        text: root.label;
+        color: root.ink;
+        font-size: root.label-size;
+        font-weight: root.selected ? 600 : 500;
+        overflow: elide;
+        horizontal-alignment: root.left-aligned ? left : center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component MenuRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> danger: false;
+    in property <bool> selected: false;
+    in property <bool> enabled: true;
+    in property <bool> light: false;
+    in property <image> glyph;
+    in property <bool> has-glyph: false;
+    callback clicked();
+
+    private property <color> ink: root.danger
+        ? (root.light ? Theme.danger-light : Theme.danger)
+        : root.selected ? Theme.accent
+        : root.light ? Theme.ink : Theme.paper;
+    private property <color> quiet-ink: root.light ? Theme.muted-light : Theme.muted;
+
+    height: 50px;
+    border-radius: 12px;
+    background: touch.pressed ? (root.light ? Theme.pressed-light : Theme.pressed)
+        : root.selected ? (root.light ? Theme.accent-soft-light : Theme.accent-soft) : transparent;
+    animate background { duration: 120ms; easing: ease-out; }
+    opacity: root.enabled ? 1 : 0.38;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    Text {
+        x: 14px;
+        y: 0px;
+        width: max(0px, parent.width - self.x - (root.has-glyph ? 48px : 16px));
+        height: parent.height;
+        text: root.label;
+        color: root.ink;
+        font-size: 14.5px;
+        font-weight: root.selected ? 600 : 500;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    if root.has-glyph: Symbol {
+        x: parent.width - 34px;
+        y: (parent.height - self.height) / 2;
+        size: 18px;
+        source: root.glyph;
+        tint: root.danger || root.selected ? root.ink : root.quiet-ink;
+    }
+
+    touch := TouchArea {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Segmented inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> selected;
+    in property <bool> light: false;
+    callback chosen(int);
+
+    private property <length> segment-width: self.width / max(1, root.labels.length);
+    private property <color> muted: root.light ? Theme.muted-light : Theme.muted;
+
+    height: 44px;
+    border-radius: 22px;
+    clip: true;
+    background: root.light ? Theme.surface-elevated-light : Theme.panel-solid;
+    border-width: 1px;
+    border-color: root.light ? Theme.hairline-light : Theme.hairline;
+
+    Rectangle {
+        x: 4px + root.selected * root.segment-width;
+        y: 4px;
+        width: max(0px, root.segment-width - 8px);
+        height: parent.height - 8px;
+        border-radius: 18px;
+        background: root.light ? Theme.surface-light : Theme.accent;
+        animate x { duration: 180ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
+    }
+
+    for label[index] in root.labels: Rectangle {
+        x: index * root.segment-width;
+        width: root.segment-width;
+        height: parent.height;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: label;
+            color: root.selected == index
+                ? (root.light ? Theme.ink : Theme.accent-ink) : root.muted;
+            font-size: 13px;
+            font-weight: root.selected == index ? 600 : 500;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+            animate color { duration: 140ms; }
+        }
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { root.chosen(index); }
+        }
+    }
+}
+
+export component LauncherSlider inherits Rectangle {
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> step: 1;
+    in-out property <float> value: minimum;
+    in property <bool> light: false;
+    in property <bool> vertical: false;
+    in property <color> fill-color: Theme.accent;
+    in property <string> label;
+    callback changed(float);
+
+    private property <float> range: max(0.001, root.maximum - root.minimum);
+    private property <float> ratio: clamp((root.value - root.minimum) / root.range, 0, 1);
+    private property <length> inset: root.vertical ? 0px : 12px;
+    private property <length> track-length: max(0px, (root.vertical ? self.height : self.width) - 2 * root.inset);
+    private property <length> position: root.track-length * root.ratio;
+    private property <bool> dragging: false;
+    private property <color> rail: root.light ? Theme.surface-elevated-light : Theme.surface-elevated;
+
+    height: 36px;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-enabled: true;
+    accessible-value: root.value;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: root.step;
+    accessible-action-set-value(v) => {
+        if v.is-float() { root.set-value(v.to-float()); }
+    }
+    accessible-action-increment => { root.set-value(root.value + root.step); }
+    accessible-action-decrement => { root.set-value(root.value - root.step); }
+
+    // Vertikaler Pill-Regler im modernen HyperOS-Stil (für das Kontrollzentrum)
+    if root.vertical: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: 22px;
+        clip: true;
+        background: root.rail;
+        border-width: 1px;
+        border-color: root.light ? Theme.hairline-light : Theme.hairline-strong;
+
+        Rectangle {
+            x: 0px;
+            y: parent.height - self.height;
+            width: parent.width;
+            height: root.position;
+            background: root.fill-color;
+        }
+
+        // Feiner Griff-Indikator im oberen Rand der Füllung
+        if root.position >= 18px: Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - root.position + 8px;
+            width: min(24px, parent.width * 0.42);
+            height: 3.5px;
+            border-radius: 2px;
+            background: root.fill-color == #E9E7E0 || root.fill-color == #C29A4B
+                ? #15161A66 : #FFFFFFB8;
+        }
+    }
+
+    // Horizontaler moderner Regler (für Einstellungen)
+    if !root.vertical: Rectangle {
+        x: root.inset;
+        y: (parent.height - self.height) / 2;
+        width: root.track-length;
+        height: 6px;
+        border-radius: 3px;
+        background: root.rail;
+    }
+    if !root.vertical: Rectangle {
+        x: root.inset;
+        y: (parent.height - self.height) / 2;
+        width: root.position;
+        height: 6px;
+        border-radius: 3px;
+        background: root.fill-color;
+    }
+    if !root.vertical: Rectangle {
+        property <length> knob: root.dragging ? 23px : 20px;
+        animate knob { duration: 110ms; easing: ease-out; }
+        x: root.inset + root.position - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        width: self.knob;
+        height: self.knob;
+        border-radius: self.knob / 2;
+        background: #FFFFFF;
+        border-width: 1px;
+        border-color: root.light ? Theme.hairline-strong-light : Theme.hairline-strong;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 2px;
+        drop-shadow-color: Theme.shadow;
+    }
+
+    touch := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left {
+                if event.kind == PointerEventKind.down {
+                    root.dragging = true;
+                    root.set-from-pointer(self.mouse-x, self.mouse-y);
+                    focus.focus();
+                } else if event.kind == PointerEventKind.up {
+                    root.dragging = false;
+                }
+            }
+        }
+        moved => { if self.pressed && root.dragging { root.set-from-pointer(self.mouse-x, self.mouse-y); } }
+    }
+
+    focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.RightArrow || event.text == Key.UpArrow {
+                root.set-value(root.value + root.step);
+                return accept;
+            } else if event.text == Key.LeftArrow || event.text == Key.DownArrow {
+                root.set-value(root.value - root.step);
+                return accept;
+            } else if event.text == Key.Home {
+                root.set-value(root.minimum);
+                return accept;
+            } else if event.text == Key.End {
+                root.set-value(root.maximum);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    function set-from-pointer(x: length, y: length) {
+        let distance = root.vertical ? self.height - y : x;
+        let t = clamp((distance - root.inset) / max(1px, root.track-length), 0, 1);
+        root.set-value(root.minimum + t * root.range);
+    }
+
+    function set-value(raw: float) {
+        let stepped = root.minimum + round((raw - root.minimum) / max(0.001, root.step))
+            * max(0.001, root.step);
+        let clamped = max(root.minimum, min(root.maximum, stepped));
+        if root.value != clamped {
+            root.value = clamped;
+            root.changed(clamped);
+        }
+    }
+}
+
+export component SectionTitle inherits Text {
+    in property <bool> light: false;
+    color: root.light ? Theme.ink : Theme.paper;
+    font-size: 14.5px;
+    font-weight: 600;
+    wrap: word-wrap;
+}
+
+export component Caption inherits Text {
+    in property <bool> light: false;
+    color: root.light ? Theme.muted-light : Theme.muted;
+    font-size: 12px;
+    wrap: word-wrap;
+}
+
+export component ColorSwatchRow inherits VerticalLayout {
+    in property <string> label;
+    in property <color> selected;
+    in property <bool> light: false;
+    callback chosen(color);
+
+    spacing: 6px;
+
+    Caption {
+        text: root.label;
+        light: root.light;
+    }
+
+    HorizontalLayout {
+        height: 36px;
+        alignment: space-between;
+        for swatch in [#5B7FA6, #6399B4, #6FA287, #C29A4B, #C46A72, #B5544A, #8E7CC3, #E9E7E0]: Rectangle {
+            property <bool> is-selected: root.selected == swatch;
+            width: 34px;
+            height: 34px;
+            border-radius: 17px;
+            border-width: self.is-selected ? 2px : 0px;
+            border-color: root.light ? Theme.ink : Theme.paper;
+            background: self.is-selected ? swatch.with-alpha(0.22) : transparent;
+
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 24px;
+                height: 24px;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: swatch == #E9E7E0
+                    ? (root.light ? Theme.hairline-strong-light : #FFFFFF66)
+                    : #FFFFFF2E;
+                background: swatch;
+
+                if parent.is-selected: Symbol {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    size: 13px;
+                    source: @image-url("icons/check.svg");
+                    tint: swatch == #E9E7E0 || swatch == #C29A4B ? #15161A : #FFFFFF;
+                }
+            }
+
+            TouchArea {
+                width: parent.width;
+                height: parent.height;
+                clicked => { root.chosen(swatch); }
+            }
+        }
+    }
+}
+
+export component EmptyState inherits Rectangle {
+    in property <bool> has-glyph: true;
+    in property <image> glyph;
+    in property <string> message;
+    in property <bool> light: false;
+
+    private property <color> muted: root.light ? Theme.muted-light : Theme.muted;
+
+    VerticalLayout {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(270px, parent.width - 32px);
+        height: self.preferred-height;
+        spacing: 14px;
+        alignment: center;
+
+        if root.has-glyph: HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 56px;
+                height: 56px;
+                border-radius: 28px;
+                background: root.light ? Theme.surface-elevated-light : Theme.surface-elevated;
+                border-width: 1px;
+                border-color: root.light ? Theme.hairline-light : Theme.hairline;
+                Symbol {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    size: 24px;
+                    source: root.glyph;
+                    tint: root.muted;
+                }
+            }
+        }
+        Text {
+            text: root.message;
+            color: root.muted;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            font-size: 13.5px;
+        }
+    }
+}
+
+export component IconGlyph inherits Rectangle {
+    in property <AppInfo> app;
+    in property <length> size;
+    in property <color> badge-ring: Theme.panel-solid;
+    in property <bool> framed: true;
+    width: root.size;
+    height: root.size;
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: root.size * 0.25;
+        background: transparent;
+
+        Rectangle {
+            width: parent.width;
+            height: parent.height;
+            border-radius: root.size * 0.25;
+            border-width: root.framed ? 1px : 0px;
+            border-color: #FFFFFF1A;
+            clip: true;
+            background: root.app.has-icon ? transparent : root.app.tint;
+
+            if root.app.has-icon: Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.app.icon;
+                image-fit: contain;
+            }
+            if !root.app.has-icon: Text {
+                text: root.app.initial;
+                font-size: root.size * 0.40;
+                font-weight: 700;
+                color: #FFFFFF;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    if root.app.badge > 0: Rectangle {
+        x: parent.width - self.width + 3px;
+        y: -3px;
+        width: max(11px, parent.width * 0.22);
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: root.badge-ring;
+        background: Theme.accent;
+    }
+}
+
+export component FolderGlyph inherits Rectangle {
+    in property <FolderInfo> folder;
+    in property <length> size;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size * 0.26;
+    // Neutrale, halbdurchsichtige Fläche wie ein Systemordner. Die Ordnerfarbe
+    // bleibt bewusst dezent und trägt die Kachel nicht.
+    background: #2B2D33E6;
+    border-width: 1px;
+    border-color: #FFFFFF26;
+
+    if root.folder.preview.length > 0: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.size * 0.80;
+        height: self.width;
+        for app[index] in root.folder.preview: IconGlyph {
+            x: parent.width * (0.08 + mod(index, 2) * 0.46);
+            y: parent.height * (0.08 + floor(index / 2) * 0.46);
+            size: parent.width * 0.38;
+            app: app;
+            framed: false;
+        }
+    }
+    if root.folder.preview.length == 0: Symbol {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: @image-url("icons/folder.svg");
+        size: root.size * 0.54;
+        tint: root.folder.tint;
+    }
+}
+
+// Slint bricht das Halten ab, wenn eine umgebende Liste den Scroll übernimmt.
+export component PressArea inherits Rectangle {
+    in property <bool> long-press-enabled: true;
+    in property <bool> drag-enabled: false;
+    out property <length> pressed-x: target.pressed-x;
+    out property <bool> holding: held && target.pressed;
+    out property <bool> pressing: target.pressed && !root.moved-away && !root.held;
+    callback tapped();
+    callback long-pressed();
+    callback swiped(length, length);
+    callback dragged(length, length);
+    callback dropped(length, length);
+    callback cancelled();
+
+    private property <bool> held: false;
+    private property <bool> moved-away: false;
+    private property <bool> dragging: false;
+    private property <length> dx: target.mouse-x - target.pressed-x;
+    private property <length> dy: target.mouse-y - target.pressed-y;
+    private property <length> distance: max(abs(dx), abs(dy));
+
+    hold-timer := Timer {
+        interval: 450ms;
+        running: false;
+        triggered => {
+            self.stop();
+            if target.pressed && !root.moved-away {
+                root.held = true;
+            }
+        }
+    }
+
+    target := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.cancel {
+                hold-timer.stop();
+                if root.dragging { root.cancelled(); }
+                root.held = false;
+                root.dragging = false;
+            } else if event.button == PointerEventButton.left {
+                if event.kind == PointerEventKind.down {
+                    root.held = false;
+                    root.moved-away = false;
+                    root.dragging = false;
+                    if root.long-press-enabled { hold-timer.start(); }
+                } else if event.kind == PointerEventKind.up {
+                    hold-timer.stop();
+                    if root.dragging {
+                        root.dropped(self.mouse-x, self.mouse-y);
+                    } else if root.held && !root.moved-away && root.distance < 12px {
+                        root.long-pressed();
+                    } else if !root.held && root.distance >= 46px {
+                        root.swiped(root.dx, root.dy);
+                    } else if !root.held && !root.moved-away && root.distance < 12px
+                        && self.mouse-x >= 0px && self.mouse-y >= 0px
+                        && self.mouse-x < self.width && self.mouse-y < self.height {
+                        root.tapped();
+                    }
+                    root.held = false;
+                    root.dragging = false;
+                }
+            }
+        }
+        moved => {
+            if root.distance >= 12px {
+                root.moved-away = true;
+                hold-timer.stop();
+            }
+            if root.held && root.drag-enabled && (root.moved-away || root.dragging) {
+                root.dragging = true;
+                root.dragged(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+}
+
+export component AppTile inherits Rectangle {
+    in property <AppInfo> app;
+    in property <FolderInfo> folder;
+    in property <length> icon-size: 52px;
+    in property <color> text-color: Theme.paper;
+    in property <bool> label-visible: true;
+    in property <bool> shadow-label: false;
+    in property <bool> drag-enabled: false;
+    in property <bool> ghosted: false;
+    in property <bool> press-feedback: false;
+    in property <bool> folder-drop-target: false;
+    in property <color> badge-ring: Theme.panel-solid;
+    out property <length> pressed-x: press.pressed-x;
+    callback tapped();
+    callback menu();
+    callback swiped(length, length);
+    callback dragged(length, length);
+    callback dropped(length, length);
+    callback cancelled();
+
+    private property <length> size: Theme.tile-icon-size(root.width, root.height, root.icon-size, root.label-visible);
+    private property <length> icon-top: Theme.tile-icon-top(root.height, root.size, root.label-visible);
+    private property <length> glyph-size: root.press-feedback && press.pressing ? root.size * 0.89 : root.size;
+    animate glyph-size { duration: 120ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
+    border-radius: 16px;
+    background: press.holding ? #FFFFFF1A : transparent;
+    animate background { duration: 120ms; }
+    accessible-role: button;
+    accessible-label: root.folder.id != "" ? root.folder.name : root.app.label;
+    accessible-action-default => { root.tapped(); }
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        opacity: root.ghosted ? 0.22 : 1;
+        animate opacity { duration: 120ms; }
+
+        if root.folder-drop-target: Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: root.icon-top - 5px;
+            width: root.size + 10px;
+            height: self.width;
+            border-radius: self.width * 0.28;
+            border-width: 2px;
+            border-color: Theme.accent;
+            background: Theme.accent-soft;
+        }
+        if root.folder.id != "": FolderGlyph {
+            x: (parent.width - self.width) / 2;
+            y: root.icon-top + (root.size - root.glyph-size) / 2;
+            folder: root.folder;
+            size: root.glyph-size;
+        }
+        if root.folder.id == "": IconGlyph {
+            x: (parent.width - self.width) / 2;
+            y: root.icon-top + (root.size - root.glyph-size) / 2;
+            app: root.app;
+            size: root.glyph-size;
+            badge-ring: root.badge-ring;
+        }
+        if root.label-visible: Rectangle {
+            width: min(parent.width - 4px, label.preferred-width + 12px);
+            height: 18px;
+            x: (parent.width - self.width) / 2;
+            y: root.icon-top + root.size + 5px;
+            border-radius: 9px;
+            background: transparent;
+
+            label := Text {
+                x: 6px;
+                width: max(0px, parent.width - 12px);
+                text: root.folder.id != "" ? root.folder.name : root.app.label;
+                color: root.text-color;
+                font-size: 11.5px;
+                font-weight: 500;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+
+    press := PressArea {
+        drag-enabled: root.drag-enabled;
+        tapped => { root.tapped(); }
+        long-pressed => { root.menu(); }
+        swiped(x, y) => { root.swiped(x, y); }
+        dragged(x, y) => { root.dragged(x, y); }
+        dropped(x, y) => { root.dropped(x, y); }
+        cancelled => { root.cancelled(); }
+    }
+}

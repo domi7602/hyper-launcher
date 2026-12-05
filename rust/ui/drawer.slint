@@ -1,0 +1,566 @@
+import { ListView } from "std-widgets.slint";
+import { AppInfo, AppRow, AppTile, ChoiceInfo, EmptyState, IconGlyph, LauncherButton,
+    SectionInfo, Symbol, Theme } from "components.slint";
+import { Entry } from "panels.slint";
+
+component AppGrid inherits ListView {
+    in property <[AppRow]> rows;
+    in property <int> columns;
+    in property <length> icon-size;
+    in property <color> text-color;
+    in property <color> badge-ring;
+    in property <bool> shadow-label;
+    in property <bool> drag-enabled: false;
+    in property <string> ghost-key;
+    callback launch(string);
+    callback app-menu(string);
+    callback dragged(AppInfo, length, length);
+    callback dropped(AppInfo, length, length);
+    callback cancelled();
+
+    vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+    horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+    mouse-drag-pan-enabled: true;
+    min-height: 0px;
+    private property <length> row-height: icon-size + 32px;
+
+    public function scroll-to(row: int) {
+        self.content-y = -min(row * root.row-height, max(0px, self.content-height - self.visible-height));
+    }
+
+    for row[row-index] in root.rows: Rectangle {
+        width: root.visible-width;
+        height: root.row-height;
+        for app[index] in row.apps: AppTile {
+            x: index * self.width;
+            y: 0px;
+            width: parent.width / max(1, root.columns);
+            height: parent.height;
+            app: app;
+            icon-size: root.icon-size;
+            text-color: root.text-color;
+            badge-ring: root.badge-ring;
+            shadow-label: root.shadow-label;
+            press-feedback: true;
+            drag-enabled: root.drag-enabled;
+            ghosted: root.ghost-key != "" && root.ghost-key == app.key;
+            tapped => { root.launch(app.key); }
+            menu => { root.app-menu(app.key); }
+            dragged(x, y) => {
+                root.dragged(app, self.x + x, row-index * root.row-height + root.content-y + y);
+            }
+            dropped(x, y) => {
+                root.dropped(app, self.x + x, row-index * root.row-height + root.content-y + y);
+            }
+            cancelled => { root.cancelled(); }
+        }
+    }
+}
+
+component Tab inherits Rectangle {
+    in property <ChoiceInfo> tab;
+    in property <bool> light;
+    callback select(string);
+
+    private property <color> ink: root.light ? Theme.ink : Theme.paper;
+    private property <color> muted: root.light ? Theme.muted-light : Theme.muted;
+    private property <color> line: root.light ? Theme.hairline-light : Theme.hairline;
+
+    width: label.preferred-width + 28px;
+    height: 36px;
+    border-radius: 18px;
+    background: root.tab.selected
+        ? Theme.accent
+        : touch.pressed ? (root.light ? Theme.pressed-light : Theme.pressed) : transparent;
+    border-width: 0px;
+    border-color: line;
+
+    label := Text {
+        x: 14px;
+        width: parent.width - 28px;
+        height: parent.height;
+        text: root.tab.label;
+        color: root.tab.selected ? Theme.accent-ink : root.muted;
+        font-size: 13px;
+        font-weight: root.tab.selected ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        clicked => { root.select(root.tab.id); }
+    }
+}
+
+export component DrawerView inherits Rectangle {
+    in property <length> safe-top;
+    in property <length> safe-bottom;
+    in property <length> icon-size;
+    in property <int> columns;
+    in property <bool> light;
+    in property <color> tint;
+    in property <float> tint-opacity;
+    in property <bool> loading;
+    in property <bool> open;
+    in property <bool> unlocked;
+    in property <bool> authentication-pending;
+    in property <[AppRow]> rows;
+    in property <[AppInfo]> recent-apps;
+    in property <[SectionInfo]> sections;
+    in property <[ChoiceInfo]> tabs;
+    in property <string> empty-text;
+    in property <int> reset-scroll;
+    in-out property <string> query;
+    callback launch(string);
+    callback app-menu(string);
+    callback select-tab(string);
+    callback edit-query(string);
+    callback hidden();
+    callback categories();
+    callback settings();
+
+    private property <bool> translucent: root.tint-opacity < 0.65;
+    private property <bool> bright: root.light && !root.translucent;
+    private property <color> ink: root.bright ? Theme.ink : Theme.paper;
+    private property <color> muted: root.bright ? Theme.muted-light : Theme.muted;
+    private property <color> line: root.bright ? Theme.hairline-light : Theme.hairline;
+    private property <color> pill-bg: root.bright ? Theme.surface-light : Theme.surface;
+
+    clip: true;
+
+    Rectangle {
+        background: root.tint;
+        opacity: root.tint-opacity;
+    }
+    Rectangle {
+        y: 0px;
+        height: root.safe-top;
+        background: root.bright ? #F7F8FBB8 : #090C12BF;
+    }
+    public function blur-search() { search.blur-entry(); }
+    out property <bool> search-focused: search.editing;
+    changed open => {
+        if !root.open { search.blur-entry(); }
+    }
+    changed reset-scroll => { apps.scroll-to(0); }
+
+    VerticalLayout {
+        padding-top: root.safe-top + 10px;
+        padding-bottom: root.safe-bottom + 8px;
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+
+        // Moderne Kopfzeile mit Titel-Badge links und schwebender Glas-Pill rechts
+        Rectangle {
+            height: 46px;
+            HorizontalLayout {
+                height: parent.height;
+                spacing: 10px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+
+                    if root.unlocked: Symbol {
+                        y: (parent.height - self.height) / 2;
+                        size: 20px;
+                        source: @image-url("icons/lock.svg");
+                        tint: Theme.accent;
+                    }
+
+                    Text {
+                        text: root.unlocked ? "Versteckt" : "Apps";
+                        color: root.ink;
+                        font-size: 21px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    height: 42px;
+                    width: toolbar.preferred-width + 8px;
+                    background: transparent;
+
+                    toolbar := HorizontalLayout {
+                        x: 4px;
+                        y: 1px;
+                        height: 40px;
+                        width: self.preferred-width;
+                        spacing: 2px;
+                        LauncherButton {
+                            width: 40px;
+                            height: 40px;
+                            light: root.bright;
+                            label: "Einstellungen";
+                            icon-only: true;
+                            has-glyph: true;
+                            glyph: @image-url("icons/settings.svg");
+                            quiet: true;
+                            clicked => { root.settings(); }
+                        }
+                        if !root.unlocked: LauncherButton {
+                            width: 40px;
+                            height: 40px;
+                            light: root.bright;
+                            label: "Versteckte Apps";
+                            icon-only: true;
+                            has-glyph: true;
+                            glyph: @image-url("icons/lock.svg");
+                            quiet: true;
+                            enabled: !root.authentication-pending;
+                            clicked => { root.hidden(); }
+                        }
+                        if !root.unlocked: LauncherButton {
+                            width: 40px;
+                            height: 40px;
+                            light: root.bright;
+                            label: "Kategorien verwalten";
+                            icon-only: true;
+                            has-glyph: true;
+                            glyph: @image-url("icons/more.svg");
+                            quiet: true;
+                            clicked => { root.categories(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        search := Entry {
+            value <=> root.query;
+            placeholder: root.unlocked ? "Versteckte Apps durchsuchen" : "Apps suchen";
+            light: root.bright;
+            has-glyph: true;
+            glyph: @image-url("icons/search.svg");
+            clearable: true;
+            edited(value) => { root.edit-query(value); }
+        }
+
+        if !root.unlocked && root.query == "": Flickable {
+            height: 40px;
+            content-width: max(self.width, category-tabs.preferred-width);
+            content-height: self.height;
+            mouse-drag-pan-enabled: true;
+            category-tabs := HorizontalLayout {
+                y: 2px;
+                width: self.preferred-width;
+                height: 36px;
+                spacing: 8px;
+                for tab in root.tabs: Tab {
+                    tab: tab;
+                    light: root.bright;
+                    select(id) => { root.select-tab(id); }
+                }
+            }
+        }
+
+        if !root.unlocked && root.query == "" && root.recent-apps.length > 0: VerticalLayout {
+            spacing: 6px;
+            vertical-stretch: 0;
+            Text {
+                text: "Zuletzt geöffnet";
+                color: root.muted;
+                font-size: 12px;
+                font-weight: 600;
+            }
+            Flickable {
+                height: 92px;
+                vertical-stretch: 0;
+                content-width: max(self.width, recent-row.preferred-width);
+                content-height: self.height;
+                mouse-drag-pan-enabled: true;
+                recent-row := HorizontalLayout {
+                    height: 92px;
+                    spacing: 8px;
+                    for app in root.recent-apps: AppTile {
+                        width: 68px;
+                        height: parent.height;
+                        app: app;
+                        icon-size: root.icon-size;
+                        text-color: root.ink;
+                        badge-ring: root.bright ? Theme.panel-light-solid : Theme.panel-solid;
+                        shadow-label: root.translucent;
+                        press-feedback: true;
+                        tapped => { root.launch(app.key); }
+                        menu => { root.app-menu(app.key); }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 0px;
+            apps := AppGrid {
+                x: 0px;
+                width: parent.width - (root.sections.length > 1 ? 26px : 0px);
+                height: parent.height;
+                rows: root.rows;
+                columns: root.columns;
+                icon-size: root.icon-size;
+                text-color: root.ink;
+                badge-ring: root.bright ? Theme.panel-light-solid : Theme.panel-solid;
+                shadow-label: root.translucent;
+                launch(key) => { root.launch(key); }
+                app-menu(key) => { root.app-menu(key); }
+            }
+            if root.rows.length == 0: EmptyState {
+                has-glyph: true;
+                glyph: root.unlocked ? @image-url("icons/lock.svg")
+                    : root.query != "" ? @image-url("icons/search.svg") : @image-url("icons/apps.svg");
+                message: root.loading ? "Apps werden geladen …" : root.empty-text;
+                light: root.bright;
+            }
+
+            if root.sections.length > 1: Rectangle {
+                width: 22px;
+                x: parent.width - self.width;
+                height: min(parent.height - 8px, root.sections.length * 18px + 12px);
+                y: (parent.height - self.height) / 2;
+                border-radius: 11px;
+                background: fast-touch.pressed
+                    ? (root.bright ? Theme.surface-elevated-light : Theme.surface-elevated)
+                    : (root.bright ? #1015200A : #FFFFFF0D);
+                border-width: 1px;
+                border-color: fast-touch.pressed ? Theme.accent.with-alpha(0.45) : transparent;
+                animate background { duration: 120ms; }
+                property <int> current-index: 0;
+                property <length> inner-height: max(1px, self.height - 12px);
+                property <length> entry-height: self.inner-height / root.sections.length;
+
+                function jump(y: length) {
+                    self.current-index = clamp(floor((y - 6px) / max(1px, self.entry-height)), 0, root.sections.length - 1);
+                    apps.scroll-to(root.sections[self.current-index].row);
+                }
+
+                for section[index] in root.sections: Text {
+                    y: 6px + index * parent.entry-height;
+                    width: parent.width;
+                    height: parent.entry-height;
+                    text: section.label;
+                    color: fast-touch.pressed && parent.current-index == index ? Theme.accent : root.muted;
+                    font-weight: fast-touch.pressed && parent.current-index == index ? 700 : 600;
+                    font-size: min(10px, parent.entry-height);
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                if fast-touch.pressed: Rectangle {
+                    property <string> letter: root.sections[parent.current-index].label;
+                    x: -64px;
+                    y: clamp(fast-touch.mouse-y - 26px, 0px, max(0px, parent.height - self.height));
+                    width: 52px;
+                    height: 52px;
+                    border-radius: 26px;
+                    background: Theme.accent;
+                    Text {
+                        text: parent.letter;
+                        color: Theme.accent-ink;
+                        font-size: 22px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                fast-touch := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down { parent.jump(self.mouse-y); }
+                    }
+                    moved => { parent.jump(self.mouse-y); }
+                }
+            }
+        }
+    }
+}
+
+export component FolderView inherits Rectangle {
+    in property <length> safe-top;
+    in property <length> safe-bottom;
+    in property <length> icon-size;
+    in property <int> columns;
+    in property <string> folder-name;
+    in property <color> tint;
+    in property <[AppRow]> rows;
+    in property <bool> light: false;
+    callback close();
+    callback menu();
+    callback launch(string);
+    callback app-menu(string);
+    callback extract-app(string);
+
+    private property <length> available-height: max(0px, self.height - safe-top - safe-bottom);
+    private property <color> ink: root.light ? Theme.ink : Theme.paper;
+    private property <color> line: root.light ? Theme.hairline-strong-light : Theme.hairline-strong;
+    private property <bool> dragging: false;
+    private property <AppInfo> drag-app;
+    private property <length> drag-x;
+    private property <length> drag-y;
+    private property <bool> outside-folder: root.dragging && (
+        root.drag-x < card.x || root.drag-x > card.x + card.width
+        || root.drag-y < card.y || root.drag-y > card.y + card.height
+    );
+
+    changed rows => { root.dragging = false; }
+
+    background: root.light ? Theme.scrim-light : Theme.scrim;
+    TouchArea {
+        x: 8px;
+        y: 8px;
+        width: max(0px, parent.width - 16px);
+        height: max(0px, parent.height - root.safe-bottom - 16px);
+        clicked => { root.close(); }
+    }
+
+    if root.outside-folder: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.safe-top + 16px;
+        width: hint-label.preferred-width + 32px;
+        height: 36px;
+        border-radius: 18px;
+        background: Theme.accent;
+        hint-label := Text {
+            width: parent.width;
+            height: parent.height;
+            text: "Loslassen → Startbildschirm";
+            color: Theme.accent-ink;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    card := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.safe-top + (root.available-height - self.height) / 2;
+        width: min(560px, root.width - 16px);
+        height: min(max(0px, root.available-height - 24px),
+            max(460px, 94px + max(180px, root.rows.length * (root.icon-size + 32px))));
+        border-radius: 24px;
+        border-width: 1px;
+        border-color: root.line;
+        opacity: root.outside-folder ? 0.25 : 1;
+        animate opacity { duration: 120ms; }
+        // Deckende Vollfarbe: Der Homescreen scheint nicht durch die Karte.
+        background: root.light ? Theme.panel-light-solid : Theme.panel-solid;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: root.light ? Theme.shadow-light : #00000059;
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        body := VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                height: 46px;
+                spacing: 10px;
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 9px;
+                    height: 9px;
+                    border-radius: 4.5px;
+                    background: root.tint;
+                }
+                Text {
+                    text: root.folder-name;
+                    color: root.ink;
+                    font-size: 20px;
+                    font-weight: 700;
+                    vertical-stretch: 1;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                LauncherButton {
+                    width: 38px;
+                    height: 38px;
+                    light: root.light;
+                    label: "Ordner bearbeiten";
+                    icon-only: true;
+                    quiet: true;
+                    has-glyph: true;
+                    glyph: @image-url("icons/more.svg");
+                    clicked => { root.menu(); }
+                }
+                LauncherButton {
+                    width: 38px;
+                    height: 38px;
+                    light: root.light;
+                    label: "Ordner schließen";
+                    icon-only: true;
+                    quiet: true;
+                    has-glyph: true;
+                    glyph: @image-url("icons/close.svg");
+                    clicked => { root.close(); }
+                }
+            }
+            Rectangle {
+                height: 1px;
+                background: root.line;
+            }
+            if root.rows.length > 0: grid-box := Rectangle {
+                vertical-stretch: 1;
+                min-height: 0px;
+                AppGrid {
+                    width: parent.width;
+                    height: parent.height;
+                    rows: root.rows;
+                    icon-size: root.icon-size;
+                    columns: root.columns;
+                    text-color: root.ink;
+                    badge-ring: root.light ? Theme.panel-light-solid : Theme.panel-solid;
+                    drag-enabled: true;
+                    ghost-key: root.dragging ? root.drag-app.key : "";
+                    launch(key) => { root.launch(key); }
+                    app-menu(key) => { root.app-menu(key); }
+                    dragged(app, x, y) => {
+                        root.dragging = true;
+                        root.drag-app = app;
+                        root.drag-x = card.x + body.x + grid-box.x + x;
+                        root.drag-y = card.y + body.y + grid-box.y + y;
+                    }
+                    dropped(app, x, y) => {
+                        root.drag-x = card.x + body.x + grid-box.x + x;
+                        root.drag-y = card.y + body.y + grid-box.y + y;
+                        if root.outside-folder {
+                            root.dragging = false;
+                            root.extract-app(app.key);
+                        } else {
+                            root.dragging = false;
+                        }
+                    }
+                    cancelled => { root.dragging = false; }
+                }
+            }
+            if root.rows.length == 0: Rectangle {
+                vertical-stretch: 1;
+                EmptyState {
+                    light: root.light;
+                    glyph: @image-url("icons/folder-add.svg");
+                    message: "Halte eine App gedrückt, um sie über ihr Menü zu diesem Ordner hinzuzufügen.";
+                }
+            }
+        }
+    }
+
+    if root.dragging: IconGlyph {
+        x: root.drag-x - self.width / 2;
+        y: root.drag-y - self.height / 2;
+        app: root.drag-app;
+        size: root.icon-size + 8px;
+        opacity: 0.92;
+    }
+}

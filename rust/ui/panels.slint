@@ -1,0 +1,700 @@
+import { ListView, ScrollView } from "std-widgets.slint";
+import { AppearanceSettings, Caption, ChoiceInfo, ColorSwatchRow, IconPackInfo, LauncherButton,
+    LauncherSettings, LauncherSlider, MenuRow, SectionTitle, Segmented, Symbol, Theme } from "components.slint";
+
+export component Entry inherits Rectangle {
+    in-out property <string> value;
+    in property <string> placeholder;
+    in property <bool> light: false;
+    in property <image> glyph;
+    in property <bool> has-glyph: false;
+    in property <bool> clearable: false;
+    out property <bool> editing: field.has-focus;
+    callback edited(string);
+    callback accepted();
+
+    public function blur-entry() { field.clear-focus(); }
+
+    private property <bool> show-clear: clearable && value != "";
+    private property <length> text-left: root.has-glyph ? 46px : 16px;
+    private property <length> text-right: root.show-clear ? 44px : 16px;
+    private property <color> fill: root.light ? Theme.surface-light : Theme.surface;
+    private property <color> line: root.light ? Theme.hairline-light : Theme.hairline-strong;
+    private property <color> ink: root.light ? Theme.ink : Theme.paper;
+    private property <color> muted: root.light ? Theme.muted-light : Theme.muted;
+
+    min-width: 40px;
+    height: 48px;
+    horizontal-stretch: 1;
+    background: root.fill;
+    border-radius: 24px;
+    border-width: field.has-focus ? 1.5px : 1px;
+    border-color: field.has-focus ? Theme.accent : root.line;
+    animate border-color { duration: 140ms; }
+
+    Symbol {
+        has-glyph: root.has-glyph;
+        x: 16px;
+        y: (parent.height - self.height) / 2;
+        size: 18px;
+        source: root.glyph;
+        tint: field.has-focus ? Theme.accent : root.muted;
+    }
+
+    if root.value == "": Text {
+        x: root.text-left;
+        width: max(0px, parent.width - root.text-left - root.text-right);
+        height: parent.height;
+        text: root.placeholder;
+        vertical-alignment: center;
+        font-size: 14.5px;
+        color: root.muted;
+    }
+
+    field := TextInput {
+        x: root.text-left;
+        width: max(0px, parent.width - root.text-left - root.text-right);
+        height: parent.height;
+        text <=> root.value;
+        color: root.ink;
+        // Slint übernimmt die Griff-Farbe von der Auswahl und macht sie deckend.
+        // Eine passende Farbe lässt den Griff im Suchfeld verschwinden.
+        selection-background-color: root.fill;
+        selection-foreground-color: root.ink;
+        text-cursor-width: 0px;
+        font-size: 14.5px;
+        single-line: true;
+        vertical-alignment: center;
+        accessible-label: root.placeholder;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(); }
+    }
+
+    if root.show-clear: LauncherButton {
+        x: parent.width - self.width - 5px;
+        y: (parent.height - self.height) / 2;
+        width: 38px;
+        height: 38px;
+        label: "Suche leeren";
+        icon-only: true;
+        has-glyph: true;
+        glyph: @image-url("icons/close.svg");
+        light: root.light;
+        quiet: true;
+        clicked => {
+            root.value = "";
+            root.edited("");
+        }
+    }
+}
+
+export component PanelFrame inherits Rectangle {
+    in property <string> title;
+    in property <length> safe-top;
+    in property <length> safe-bottom;
+    in property <bool> top-aligned: false;
+    in property <bool> drag-to-scroll: true;
+    in property <bool> light: false;
+    callback close();
+
+    private property <color> ink: root.light ? Theme.ink : Theme.paper;
+    private property <color> line: root.light ? Theme.hairline-strong-light : Theme.hairline-strong;
+
+    background: root.light ? Theme.scrim-light : Theme.scrim;
+
+    frame := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.top-aligned ? root.safe-top + 10px : parent.height - root.safe-bottom - self.height - 10px;
+        width: min(parent.width - 20px, 444px);
+        height: min(max(60px, parent.height - root.safe-top - root.safe-bottom - 20px),
+            body.preferred-height + 28px);
+        background: root.light ? Theme.panel-light-solid : Theme.panel-solid;
+        border-radius: 24px;
+        border-width: 1px;
+        border-color: root.line;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: root.light ? Theme.shadow-light : #00000059;
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        scroller := ScrollView {
+            x: 16px;
+            y: 12px;
+            width: parent.width - 32px;
+            height: parent.height - 24px;
+            mouse-drag-pan-enabled: root.drag-to-scroll;
+            horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+            vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+            content-height: body.height;
+            body := VerticalLayout {
+                width: scroller.visible-width;
+                height: self.preferred-height;
+                padding-bottom: 6px;
+                spacing: 12px;
+
+                if !root.top-aligned: HorizontalLayout {
+                    height: 8px;
+                    alignment: center;
+                    Rectangle {
+                        y: 2px;
+                        width: 38px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: root.light ? Theme.hairline-strong-light : Theme.hairline-strong;
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 42px;
+                    spacing: 8px;
+                    SectionTitle {
+                        text: root.title;
+                        light: root.light;
+                        font-size: 20px;
+                        font-weight: 700;
+                        vertical-stretch: 1;
+                        vertical-alignment: center;
+                        wrap: no-wrap;
+                        overflow: elide;
+                    }
+                    LauncherButton {
+                        width: 38px;
+                        height: 38px;
+                        light: root.light;
+                        label: "Schließen";
+                        icon-only: true;
+                        has-glyph: true;
+                        glyph: @image-url("icons/close.svg");
+                        clicked => { root.close(); }
+                    }
+                }
+                @children
+            }
+        }
+    }
+}
+
+export component AppPicker inherits PanelFrame {
+    in property <[ChoiceInfo]> apps;
+    in property <string> empty-text;
+    in property <bool> unlocked;
+    in-out property <string> query;
+    callback search-changed();
+    callback choose(string);
+
+    top-aligned: true;
+
+    Entry {
+        value <=> root.query;
+        placeholder: "Apps suchen";
+        light: root.light;
+        has-glyph: true;
+        glyph: @image-url("icons/search.svg");
+        clearable: true;
+        edited(_) => {
+            results.content-y = 0px;
+            root.search-changed();
+        }
+    }
+
+    if root.apps.length == 0: Caption {
+        light: root.light;
+        text: root.empty-text;
+    }
+
+    results := ListView {
+        height: min(root.apps.length * 50px, max(84px,
+            min(440px, root.height - root.safe-top - root.safe-bottom - 160px)));
+        mouse-drag-pan-enabled: true;
+        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+        vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+
+        for app in root.apps: MenuRow {
+            width: results.visible-width;
+            label: app.label;
+            light: root.light;
+            has-glyph: true;
+            glyph: root.unlocked ? @image-url("icons/more.svg") : @image-url("icons/plus.svg");
+            clicked => { root.choose(app.id); }
+        }
+    }
+}
+
+component SettingsCard inherits Rectangle {
+    in property <bool> light: false;
+    border-radius: 16px;
+    background: root.light ? Theme.surface-light : Theme.surface;
+    border-width: 0px;
+    border-color: transparent;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        @children
+    }
+}
+
+component ValueBadge inherits Rectangle {
+    in property <string> text;
+    in property <bool> light: false;
+    width: label.preferred-width + 4px;
+    height: 24px;
+    background: transparent;
+
+    label := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: Theme.accent;
+        font-size: 12px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component SettingToggle inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    in property <bool> light: false;
+    callback toggled();
+
+    private property <color> ink: root.light ? Theme.ink : Theme.paper;
+    private property <color> line: root.light ? Theme.hairline-strong-light : Theme.hairline-strong;
+
+    height: 46px;
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.toggled(); }
+
+    Text {
+        x: 2px;
+        width: max(0px, parent.width - 64px);
+        height: parent.height;
+        text: root.label;
+        color: root.ink;
+        font-size: 14.5px;
+        font-weight: 500;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Rectangle {
+        x: parent.width - 50px;
+        y: (parent.height - self.height) / 2;
+        width: 50px;
+        height: 28px;
+        border-radius: 14px;
+        background: root.checked
+            ? Theme.accent
+            : (root.light ? Theme.surface-elevated-light : Theme.surface-elevated);
+        border-width: 1px;
+        border-color: root.checked ? transparent : root.line;
+        animate background, border-color { duration: 150ms; }
+
+        Rectangle {
+            x: root.checked ? parent.width - self.width - 3px : 3px;
+            width: 22px;
+            height: 22px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 11px;
+            background: #FFFFFF;
+            animate x { duration: 160ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
+        }
+    }
+    TouchArea {
+        width: parent.width;
+        height: parent.height;
+        clicked => { root.toggled(); }
+    }
+}
+
+export component SettingsPanel inherits PanelFrame {
+    in property <LauncherSettings> options;
+    in property <AppearanceSettings> appearance;
+    in property <[IconPackInfo]> icon-packs;
+    in property <string> icon-cache-info;
+    in property <bool> system-dark;
+    in property <bool> authentication-pending;
+    callback save(LauncherSettings);
+    callback save-accent(color);
+    callback reset-accent();
+    callback save-appearance(AppearanceSettings);
+    callback import-icon-pack();
+    callback delete-icon-pack(string);
+    callback clear-icon-cache();
+    callback categories();
+    callback hidden();
+    callback system-screen(int);
+
+    private property <int> columns: options.columns;
+    private property <int> rows: options.rows;
+    private property <int> icon-size: options.icon-size;
+    private property <int> drawer-mode: options.drawer-mode;
+    private property <int> tone: options.drawer-tone;
+    private property <int> opacity-percent: options.drawer-opacity;
+    private property <bool> automatic: options.automatic-categories;
+    private property <bool> badges: options.badges;
+    private property <int> accent-source: appearance.accent-source;
+    private property <int> icon-shape: appearance.icon-shape;
+    private property <string> icon-pack: appearance.icon-pack;
+    private property <bool> preview-light: Theme.light-drawer(root.tone, root.system-dark);
+
+    title: "Einstellungen";
+
+    SettingsCard {
+        light: root.light;
+        SectionTitle { text: "Oberfläche"; light: root.light; }
+        Caption { text: "Modus"; light: root.light; }
+        Segmented {
+            labels: ["Klassisch", "Schublade"];
+            selected: root.drawer-mode;
+            light: root.light;
+            chosen(index) => { root.drawer-mode = index; }
+        }
+        Caption {
+            light: root.light;
+            text: "Klassisch zeigt Startbildschirm und Dock mit deinen Verknüpfungen. Schublade zeigt alle sichtbaren Apps auf einen Blick.";
+        }
+        if root.drawer-mode == 1: Caption {
+            light: root.light;
+            text: "Im Schubladenmodus sind Startbildschirm und Dock ausgeblendet.";
+        }
+    }
+
+    if root.drawer-mode == 0: SettingsCard {
+        light: root.light;
+        SectionTitle { text: "Startbildschirm"; light: root.light; }
+        Caption { text: "Spalten im Raster"; light: root.light; }
+        Segmented {
+            labels: ["4", "5", "6"];
+            selected: root.columns - 4;
+            light: root.light;
+            chosen(index) => { root.columns = index + 4; }
+        }
+        Caption { text: "Zeilen auf dem Startbildschirm"; light: root.light; }
+        Segmented {
+            labels: ["4", "5", "6"];
+            selected: root.rows - 4;
+            light: root.light;
+            chosen(index) => { root.rows = index + 4; }
+        }
+        HorizontalLayout {
+            alignment: space-between;
+            Caption {
+                text: "Symbolgröße";
+                light: root.light;
+                vertical-alignment: center;
+            }
+            ValueBadge {
+                text: root.icon-size + " dp";
+                light: root.light;
+            }
+        }
+        LauncherSlider {
+            minimum: 36;
+            maximum: 60;
+            step: 1;
+            value: root.icon-size;
+            light: root.light;
+            changed(value) => { root.icon-size = round(value); }
+        }
+    }
+
+    SettingsCard {
+        light: root.light;
+        SectionTitle { text: "Darstellung"; light: root.light; }
+        Caption { text: "Farbe"; light: root.light; }
+        Segmented {
+            labels: ["System", "Dunkel", "Hell", "Akzent"];
+            selected: root.tone;
+            light: root.light;
+            chosen(index) => { root.tone = index; }
+        }
+
+        // Lebendige Miniatur-Vorschau der Schubladen-Darstellung
+        Rectangle {
+            height: 82px;
+            border-radius: 16px;
+            clip: true;
+            background: #26282E;
+            border-width: 1px;
+            border-color: root.light ? Theme.hairline-light : Theme.hairline-strong;
+
+            Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: Theme.drawer-color(root.tone, root.system-dark);
+                opacity: root.opacity-percent / 100;
+            }
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                Rectangle {
+                    height: 18px;
+                    border-radius: 9px;
+                    background: root.preview-light && root.opacity-percent >= 65
+                        ? #FFFFFFE6 : #FFFFFF1F;
+                    Text {
+                        x: 10px;
+                        height: parent.height;
+                        text: "Vorschau · " + root.opacity-percent + " %";
+                        color: root.preview-light && root.opacity-percent >= 65
+                            ? Theme.ink : Theme.paper;
+                        font-size: 10.5px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: center;
+                    for swatch in [#5B7FA6, #6FA287, #8E7CC3, #C29A4B, #C46A72]: Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 8px;
+                        background: swatch;
+                        border-width: 1px;
+                        border-color: #FFFFFF33;
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: space-between;
+            Caption {
+                text: "Deckkraft";
+                light: root.light;
+                vertical-alignment: center;
+            }
+            ValueBadge {
+                text: root.opacity-percent + " %";
+                light: root.light;
+            }
+        }
+        LauncherSlider {
+            minimum: 0;
+            maximum: 100;
+            step: 1;
+            value: root.opacity-percent;
+            light: root.light;
+            changed(value) => { root.opacity-percent = round(value); }
+        }
+        Rectangle {
+            height: 1px;
+            background: root.light ? Theme.hairline-light : Theme.hairline;
+        }
+        SettingToggle {
+            label: "Automatische Kategorien";
+            light: root.light;
+            checked: root.automatic;
+            toggled => { root.automatic = !root.automatic; }
+        }
+        SettingToggle {
+            label: "Benachrichtigungspunkte";
+            light: root.light;
+            checked: root.badges;
+            toggled => { root.badges = !root.badges; }
+        }
+    }
+
+    LauncherButton {
+        height: 50px;
+        label: "Einstellungen speichern";
+        selected: true;
+        horizontal-stretch: 1;
+        clicked => {
+            root.save({ columns: root.columns, rows: root.rows, icon-size: root.icon-size,
+                drawer-mode: root.drawer-mode, drawer-tone: root.tone, drawer-opacity: root.opacity-percent,
+                automatic-categories: root.automatic, badges: root.badges });
+        }
+    }
+
+    SettingsCard {
+        light: root.light;
+        SectionTitle { text: "Akzentfarbe"; light: root.light; }
+        ColorSwatchRow {
+            label: "Launcher-Akzent";
+            selected: Theme.accent;
+            light: root.light;
+            chosen(c) => { root.save-accent(c); }
+        }
+        LauncherButton {
+            height: 40px;
+            light: root.light;
+            label: "Standardfarbe";
+            horizontal-stretch: 1;
+            clicked => { root.reset-accent(); }
+        }
+    }
+
+    SettingsCard {
+        light: root.light;
+        SectionTitle { text: "Farbsystem"; light: root.light; }
+        Caption { text: "Akzentquelle"; light: root.light; }
+        Segmented {
+            labels: ["Eigene Farbe", "Hintergrundbild"];
+            selected: root.accent-source;
+            light: root.light;
+            chosen(index) => { root.accent-source = index; }
+        }
+        Caption {
+            light: root.light;
+            text: root.accent-source == 1
+                ? "Die Akzentfarbe wird aus dem aktuellen System-Hintergrundbild übernommen."
+                : "Die unten gewählte Farbe wird für Launcher und Kontrollzentrum verwendet.";
+        }
+    }
+
+    SettingsCard {
+        light: root.light;
+        SectionTitle { text: "Icons"; light: root.light; }
+        Caption { text: "Icon-Form"; light: root.light; }
+        Segmented {
+            labels: ["Squircle", "Kreis", "Abgerundet", "Original"];
+            selected: root.icon-shape;
+            light: root.light;
+            chosen(index) => { root.icon-shape = index; }
+        }
+        Rectangle {
+            height: 1px;
+            background: root.light ? Theme.hairline-light : Theme.hairline;
+        }
+        SectionTitle { text: "Icon-Packs"; light: root.light; }
+        for pack in root.icon-packs: MenuRow {
+            label: pack.name + " · " + pack.icons + " Icons";
+            light: root.light;
+            selected: root.icon-pack == pack.id;
+            clicked => { root.icon-pack = pack.id; }
+        }
+        if root.icon-packs.length == 0: Caption {
+            light: root.light;
+            text: "Noch kein Icon-Pack importiert.";
+        }
+        LauncherButton {
+            height: 44px;
+            horizontal-stretch: 1;
+            label: "Icon-Pack als ZIP importieren";
+            clicked => { root.import-icon-pack(); }
+        }
+        if root.icon-pack != "": LauncherButton {
+            height: 40px;
+            horizontal-stretch: 1;
+            label: "Aktives Icon-Pack löschen";
+            clicked => { root.delete-icon-pack(root.icon-pack); }
+        }
+        Caption {
+            light: root.light;
+            text: root.icon-cache-info;
+        }
+        LauncherButton {
+            height: 40px;
+            horizontal-stretch: 1;
+            label: "Icon-Cache leeren";
+            clicked => { root.clear-icon-cache(); }
+        }
+        Caption {
+            light: root.light;
+            text: "Leert die erstellten App-Symbole; sie werden beim nächsten Laden aus den Originalen neu erzeugt. Hilfreich, wenn Symbole falsch dargestellt werden.";
+        }
+        LauncherButton {
+            height: 48px;
+            horizontal-stretch: 1;
+            selected: true;
+            label: "Darstellung speichern";
+            clicked => {
+                root.save-appearance({ accent-source: root.accent-source, icon-shape: root.icon-shape,
+                    icon-pack: root.icon-pack });
+            }
+        }
+    }
+    SettingsCard {
+        light: root.light;
+        SectionTitle { text: "Verwalten"; light: root.light; }
+        MenuRow {
+            label: "Kategorien verwalten";
+            light: root.light;
+            has-glyph: true;
+            glyph: @image-url("icons/next.svg");
+            clicked => { root.categories(); }
+        }
+        MenuRow {
+            label: "Versteckte Apps öffnen";
+            light: root.light;
+            enabled: !root.authentication-pending;
+            has-glyph: true;
+            glyph: @image-url("icons/lock.svg");
+            clicked => { root.hidden(); }
+        }
+        MenuRow {
+            label: "Kontrollzentrum-Overlay";
+            light: root.light;
+            has-glyph: true;
+            glyph: @image-url("icons/next.svg");
+            clicked => { root.system-screen(4); }
+        }
+        Caption {
+            light: root.light;
+            text: "„HyperLaunch-Kontrollzentrum“ in den Bedienungshilfen aktivieren. Danach von oben rechts nach unten wischen.";
+        }
+        MenuRow {
+            label: "Helligkeitszugriff";
+            light: root.light;
+            has-glyph: true;
+            glyph: @image-url("icons/next.svg");
+            clicked => { root.system-screen(5); }
+        }
+        MenuRow {
+            label: "Akku-Optimierung (gegen Beenden)";
+            light: root.light;
+            has-glyph: true;
+            glyph: @image-url("icons/next.svg");
+            clicked => { root.system-screen(6); }
+        }
+        MenuRow {
+            label: "HyperOS Autostart";
+            light: root.light;
+            has-glyph: true;
+            glyph: @image-url("icons/next.svg");
+            clicked => { root.system-screen(7); }
+        }
+        MenuRow {
+            label: "HyperOS Speicherbereinigung (Apps sperren)";
+            light: root.light;
+            has-glyph: true;
+            glyph: @image-url("icons/next.svg");
+            clicked => { root.system-screen(8); }
+        }
+        Caption {
+            light: root.light;
+            text: "Unter HyperOS zusätzlich Autostart & „Apps sperren“ aktivieren, damit „Alle schließen“ das Kontrollzentrum nicht beendet.";
+        }
+        MenuRow {
+            label: "Benachrichtigungszugriff";
+            light: root.light;
+            has-glyph: true;
+            glyph: @image-url("icons/next.svg");
+            clicked => { root.system-screen(2); }
+        }
+        MenuRow {
+            label: "Hintergrundbild wählen";
+            light: root.light;
+            has-glyph: true;
+            glyph: @image-url("icons/next.svg");
+            clicked => { root.system-screen(1); }
+        }
+        MenuRow {
+            label: "Standard-Start-App wählen";
+            light: root.light;
+            has-glyph: true;
+            glyph: @image-url("icons/next.svg");
+            clicked => { root.system-screen(0); }
+        }
+    }
+}

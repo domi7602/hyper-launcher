@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""JSON-CLI für HyperLaunch auf einem per ADB verbundenen Android-Gerät."""
+
+import argparse
+import base64
+import binascii
+import json
+import re
+import subprocess
+import sys
+import time
+
+
+PROVIDER = "content://com.hyperlauncher.app.agent"
+ACTIVITY = "com.hyperlauncher.app/.MainActivity"
+
+
+class CliError(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def parse_arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--serial", help="ADB-Seriennummer; sonst gilt die normale ADB-Geräteauswahl")
+    parser.add_argument("--open", action="store_true", help="HyperLaunch bei Bedarf in den Vordergrund holen")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    state = commands.add_parser("state", help="Seite, Dock und Ordner als JSON auslesen")
+    state.add_argument("--page", type=int, help="Seitennummer ab 1; sonst die aktuelle Seite")
+
+    apps = commands.add_parser("apps", help="Sichtbare Apps nach Name oder Paket suchen")
+    apps.add_argument("query", nargs="?", default="")
+    apps.add_argument("--offset", type=int, default=0)
+    apps.add_argument("--limit", type=int, default=30)
+
+    go = commands.add_parser("go", help="Im Klassisch-Modus zu einer bestehenden Seite wechseln")
+    go.add_argument("page", type=int)
+
+    launch = commands.add_parser("launch", help="Eine sichtbare App öffnen")
+    launch.add_argument("app", help="Genauer Name, Paketname oder App-Schlüssel")
+
+    folder = commands.add_parser("create-folder", help="Einen Ordner auf dem Startbildschirm anlegen")
+    folder.add_argument("name")
+    folder.add_argument("--page", type=int, help="Seitennummer ab 1; sonst die aktuelle Seite")
+    folder.add_argument("--app", action="append", dest="apps", default=[], help="App hinzufügen; wiederholbar")
+
+    args = vars(parser.parse_args())
+    args["command"] = args["command"].replace("-", "_")
+    return args.pop("serial"), args.pop("open"), args
+
+
+def adb_call(adb, arguments):
+    try:
+        result = subprocess.run(
+            [*adb, "shell", *arguments], capture_output=True, text=True, timeout=12
+        )
+    except FileNotFoundError as error:
+        raise CliError("adb_missing", "adb wurde im PATH nicht gefunden.") from error
+    except subprocess.TimeoutExpired as error:
+        raise CliError(
+            "transport_timeout",
+            "ADB antwortet nicht. Prüfe bei Änderungen den Zustand vor einem erneuten Versuch.",
+        ) from error
+    if result.returncode:
+        detail = result.stderr.strip() or result.stdout.strip()
+        raise CliError("adb_error", detail or f"ADB wurde mit Status {result.returncode} beendet.")
+    return result.stdout.strip()
+
+
+def send(adb, command):
+    payload = base64.urlsafe_b64encode(
+        json.dumps(command, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ).decode("ascii").rstrip("=")
+    if len(payload) > 8192:
+        raise CliError("request_too_large", "Das Kommando ist zu groß.")
+    output = adb_call(adb, ["content", "call", "--uri", PROVIDER, "--method", "command", "--arg", payload])
+    match = re.search(r"Bundle\[\{response=([A-Za-z0-9_-]+)\}\]", output)
+    if not match:
+        raise CliError("agent_unavailable", output or "Keine Antwort der HyperLaunch-Schnittstelle.")
+    value = match.group(1)
+    try:
+        response = json.loads(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)))
+    except (binascii.Error, ValueError) as error:
+        raise CliError("invalid_response", "Ungültige JSON-Antwort von HyperLaunch.") from error
+    if not isinstance(response, dict) or type(response.get("ok")) is not bool:
+        raise CliError("invalid_response", "Unbekanntes Antwortformat von HyperLaunch.")
+    return response
+
+
+def run(serial, open_launcher, command):
+    adb = ["adb", "-s", serial] if serial else ["adb"]
+    response = send(adb, command)
+    if open_launcher and response.get("code") == "not_foreground":
+        started = adb_call(adb, ["am", "start", "-W", "-n", ACTIVITY])
+        if "Error" in started:
+            raise CliError("open_failed", started)
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            response = send(adb, command)
+            if response.get("code") not in {"not_foreground", "not_ready", "catalog_loading"}:
+                break
+            time.sleep(0.15)
+    return response
+
+
+def main():
+    try:
+        response = run(*parse_arguments())
+    except CliError as error:
+        response = {"ok": False, "code": error.code, "message": str(error)}
+    print(json.dumps(response, ensure_ascii=False, indent=2))
+    return 0 if response.get("ok") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

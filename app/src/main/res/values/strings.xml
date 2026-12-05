@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HyperLaunch</string>
+    <string name="control_center_service_name">HyperLaunch-Kontrollzentrum</string>
+    <string name="control_center_service_description">Legt eine unsichtbare Wischzone oben rechts über die Statusleiste, um das anpassbare HyperLaunch-Kontrollzentrum mit Glas-Blur über anderen Apps zu öffnen. Liest keine Bildschirminhalte.</string>
+</resources>

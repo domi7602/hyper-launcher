@@ -1,0 +1,433 @@
+import { AppInfo, AppTile, CellInfo, FolderGlyph, FolderInfo, IconGlyph,
+    Origin, PressArea, Symbol, Theme, WidgetInfo, WidgetRect } from "components.slint";
+import { WidgetTile } from "widgets.slint";
+
+export component HomeScreen inherits Rectangle {
+    in property <length> safe-top;
+    in property <length> safe-bottom;
+    in property <int> columns;
+    in property <int> rows;
+    in property <length> icon-size;
+    in property <int> page;
+    in property <int> page-count;
+    in property <[CellInfo]> cells;
+    in property <[CellInfo]> dock-apps;
+    in property <[WidgetInfo]> widgets;
+    in property <bool> editing;
+    in property <bool> widgets-active;
+    callback widget-rect(WidgetRect);
+    callback remove-widget(string);
+    callback resize-widget(string, int);
+    callback move-widget(string, int);
+    callback pick-app(int);
+    callback home-menu();
+    callback change-page(int);
+    callback pull-down(bool);
+    callback launch(string);
+    callback open-folder(string);
+    callback app-menu(string, Origin, int);
+    callback folder-menu(string);
+    callback move-cell(Origin, int, Origin, int, bool);
+
+    private property <int> drag-slot: -1;
+    private property <Origin> drag-origin: Origin.workspace;
+    private property <AppInfo> drag-app;
+    private property <FolderInfo> drag-folder;
+    private property <WidgetInfo> drag-widget;
+    private property <length> drag-x;
+    private property <length> drag-y;
+    private property <int> drag-page: -1;
+    private property <int> shown-page: root.drag-page < 0 ? root.page : root.drag-page;
+    private property <int> shown-page-count: max(root.page-count, root.shown-page + 1);
+    private property <float> page-position: root.shown-page;
+    animate page-position { duration: 260ms; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+    private property <int> page-size: max(1, root.columns * root.rows);
+    private property <int> edge-direction: root.drag-slot < 0 || root.drag-y < workspace.y
+        || root.drag-y >= workspace.y + workspace.height ? 0
+        : root.drag-x < 28px ? -1 : root.drag-x >= root.width - 28px ? 1 : 0;
+    private property <length> cell-width: grid.width / max(1, root.columns);
+    private property <length> cell-height: grid.height / max(1, root.rows);
+    private property <length> dock-width: dock.width / 5;
+    private property <int> grid-target: root.drag-slot < 0 ? -1 : root.grid-slot-at(root.drag-x, root.drag-y);
+    private property <int> dock-target: root.drag-slot < 0 ? -1 : root.dock-slot-at(root.drag-x, root.drag-y);
+
+    changed edge-direction => {
+        edge-timer.stop();
+        if root.edge-direction != 0 { edge-timer.start(); }
+    }
+
+    changed cells => { root.cancel-drag(); }
+    changed dock-apps => { root.cancel-drag(); }
+
+    edge-timer := Timer {
+        interval: 650ms;
+        running: false;
+        triggered => {
+            self.stop();
+            if root.edge-direction != 0 {
+                root.drag-page = clamp(root.shown-page + root.edge-direction, 0, root.page-count);
+            }
+        }
+    }
+
+    function swipe(x: length, y: length, start-x: length) {
+        if abs(x) > abs(y) {
+            root.change-page(x < 0px ? 1 : -1);
+        } else if y >= 36px && y > abs(x) * 1.15 {
+            root.pull-down(true);
+        }
+    }
+
+    function track-drag(cell: CellInfo, origin: Origin, x: length, y: length) {
+        if root.drag-slot < 0 {
+            root.drag-origin = origin;
+            root.drag-app = cell.app;
+            root.drag-folder = cell.folder;
+            root.drag-widget = cell.widget;
+            root.drag-slot = cell.slot;
+        }
+        root.drag-x = x;
+        root.drag-y = y;
+    }
+
+    pure function grid-slot-at(x: length, y: length) -> int {
+        if x >= grid.x && x < grid.x + grid.width && y >= workspace.y + grid.y
+            && y < workspace.y + grid.y + grid.height {
+            let col = floor((x - grid.x) / root.cell-width);
+            let row = floor((y - workspace.y - grid.y) / root.cell-height);
+            return col + row * root.columns;
+        }
+        return -1;
+    }
+
+    pure function dock-slot-at(x: length, y: length) -> int {
+        if x >= dock-panel.x && x < dock-panel.x + dock.width && y >= dock-panel.y
+            && y < dock-panel.y + dock.height {
+            return floor((x - dock-panel.x) / root.dock-width);
+        }
+        return -1;
+    }
+
+    pure function over-folder-target(slot: int, x: length, y: length) -> bool {
+        let tile-x = grid.x + mod(slot, root.columns) * root.cell-width;
+        let tile-y = workspace.y + grid.y + floor(slot / root.columns) * root.cell-height;
+        // Die Beschriftung liegt unter dem Symbol; ihr Bereich ist kein Ordnerziel.
+        let size = Theme.tile-icon-size(root.cell-width, root.cell-height, root.icon-size, true);
+        let icon-center-y = Theme.tile-icon-top(root.cell-height, size, true) + size / 2;
+        return root.drag-app.key != "" && root.page-position == root.shown-page
+            && abs(x - tile-x - root.cell-width / 2) <= size / 2
+            && abs(y - tile-y - icon-center-y) <= size / 2;
+    }
+
+    function cancel-drag() {
+        edge-timer.stop();
+        root.drag-slot = -1;
+        root.drag-page = -1;
+    }
+
+    function finish-drag(x: length, y: length) {
+        if root.drag-slot < 0 { return; }
+        let origin = root.drag-origin;
+        let slot = root.drag-slot;
+        let page = root.shown-page;
+        let target-cell = root.grid-slot-at(x, y);
+        let target-dock = root.dock-slot-at(x, y);
+        let group = target-cell >= 0 && root.over-folder-target(target-cell, x, y);
+        let widget-id = root.drag-widget.id;
+        root.cancel-drag();
+        if widget-id != "" && target-cell >= 0 {
+            root.move-widget(widget-id, page * root.page-size + target-cell);
+        } else if widget-id == "" && target-cell >= 0 {
+            root.move-cell(origin, slot, Origin.workspace, page * root.page-size + target-cell, group);
+        } else if widget-id == "" && target-dock >= 0 {
+            root.move-cell(origin, slot, Origin.dock, target-dock, false);
+        }
+    }
+
+    background: transparent;
+
+    // Sanfter Verlauf für gute Lesbarkeit der Statusleiste auf hellen Hintergrundbildern.
+    Rectangle {
+        y: 0px;
+        height: root.safe-top + 44px;
+        background: @linear-gradient(180deg, #06091073 0%, transparent 100%);
+    }
+
+    PressArea {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.safe-top + 10px;
+        long-press-enabled: false;
+        swiped(x, y) => { root.swipe(x, y, self.pressed-x); }
+    }
+
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        padding-top: root.safe-top + 10px;
+        padding-bottom: root.safe-bottom + 12px;
+        spacing: 8px;
+
+        workspace := Rectangle {
+            vertical-stretch: 1;
+            min-height: 10px;
+            PressArea {
+                x: 0px;
+                width: parent.width;
+                height: parent.height;
+                swiped(x, y) => { root.swipe(x, y, self.pressed-x); }
+                long-pressed => { root.home-menu(); }
+            }
+            grid := Rectangle {
+                x: 16px;
+                width: max(1px, parent.width - 32px);
+                height: parent.height;
+                y: 0px;
+                clip: true;
+
+                if root.grid-target >= 0: Rectangle {
+                    x: mod(root.grid-target, root.columns) * root.cell-width + 4px;
+                    y: floor(root.grid-target / root.columns) * root.cell-height + 3px;
+                    width: max(0px, root.cell-width - 8px);
+                    height: max(0px, root.cell-height - 6px);
+                    border-radius: 16px;
+                    border-width: 1.5px;
+                    border-color: Theme.accent;
+                    background: Theme.accent-soft;
+                }
+
+                for cell in root.cells: AppTile {
+                    property <int> cell-page: floor(cell.slot / root.page-size);
+                    property <int> page-slot: mod(cell.slot, root.page-size);
+                    property <float> page-offset: self.cell-page - root.page-position;
+                    x: mod(self.page-slot, root.columns) * root.cell-width
+                        + (self.ghosted ? 0px : self.page-offset * grid.width);
+                    y: floor(self.page-slot / root.columns) * root.cell-height;
+                    width: root.cell-width;
+                    height: root.cell-height;
+                    // Die gezogene Kachel behält den Touch auch auf der Nachbarseite.
+                    visible: cell.widget.id == "" && (abs(self.page-offset) < 1 || self.ghosted);
+                    opacity: self.ghosted && self.cell-page != root.shown-page ? 0 : 1;
+                    app: cell.app;
+                    folder: cell.folder;
+                    icon-size: root.icon-size;
+                    shadow-label: true;
+                    press-feedback: true;
+                    folder-drop-target: !self.ghosted && self.cell-page == root.shown-page
+                        && self.page-slot == root.grid-target
+                        && root.over-folder-target(self.page-slot, root.drag-x, root.drag-y);
+                    drag-enabled: true;
+                    ghosted: root.drag-slot == cell.slot && root.drag-origin == Origin.workspace;
+                    tapped => {
+                        if cell.folder.id != "" {
+                            root.open-folder(cell.folder.id);
+                        } else {
+                            root.launch(cell.app.key);
+                        }
+                    }
+                    menu => {
+                        if cell.folder.id != "" {
+                            root.folder-menu(cell.folder.id);
+                        } else {
+                            root.app-menu(cell.app.key, Origin.workspace, self.page-slot);
+                        }
+                    }
+                    swiped(x, y) => { root.swipe(x, y, grid.x + self.x + self.pressed-x); }
+                    dragged(x, y) => {
+                        root.track-drag(cell, Origin.workspace, grid.x + self.x + x,
+                            workspace.y + grid.y + self.y + y);
+                    }
+                    dropped(x, y) => {
+                        root.finish-drag(grid.x + self.x + x,
+                            workspace.y + grid.y + self.y + y);
+                    }
+                    cancelled => { root.cancel-drag(); }
+                }
+
+                for cell in root.cells: WidgetTile {
+                    property <int> cell-page: floor(cell.widget.cell / root.page-size);
+                    property <int> page-slot: mod(cell.widget.cell, root.page-size);
+                    property <float> page-offset: self.cell-page - root.page-position;
+                    x: mod(self.page-slot, root.columns) * root.cell-width
+                        + (root.drag-widget.id == cell.widget.id ? 0px : self.page-offset * grid.width);
+                    y: floor(self.page-slot / root.columns) * root.cell-height;
+                    width: root.cell-width * cell.widget.span-x;
+                    height: root.cell-height * cell.widget.span-y;
+                    visible: cell.widget.id != "" && (abs(self.page-offset) < 1 || root.drag-widget.id == cell.widget.id);
+                    opacity: root.drag-widget.id == cell.widget.id ? 0.25 : 1;
+                    widget: cell.widget;
+                    editing: root.editing;
+                    active: root.widgets-active;
+                    light: false;
+                    layout(rect) => {
+                        root.widget-rect({ id: rect.id, android-id: rect.android-id,
+                            x: rect.x + grid.x / 1px,
+                            y: rect.y + (workspace.y + grid.y) / 1px,
+                            width: rect.width, height: rect.height, visible: rect.visible });
+                    }
+                    remove => { root.remove-widget(cell.widget.id); }
+                    resize(delta) => { root.resize-widget(cell.widget.id, delta); }
+                    dragged(x, y) => {
+                        root.track-drag(cell, Origin.workspace, grid.x + self.x + x,
+                            workspace.y + grid.y + self.y + y);
+                    }
+                    dropped(x, y) => {
+                        root.finish-drag(grid.x + self.x + x,
+                            workspace.y + grid.y + self.y + y);
+                    }
+                    cancelled => { root.cancel-drag(); }
+                }
+            }
+        }
+
+        Rectangle {
+            height: 24px;
+            accessible-role: none;
+            accessible-label: "Seite " + (root.shown-page + 1) + " von " + root.shown-page-count;
+            if root.shown-page-count > 1 && root.shown-page-count <= 8: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: dots.preferred-width + 20px;
+                height: 20px;
+                border-radius: 10px;
+                background: #0D111999;
+                border-width: 1px;
+                border-color: Theme.hairline;
+
+                dots := HorizontalLayout {
+                    x: 10px;
+                    y: (parent.height - self.height) / 2;
+                    width: self.preferred-width;
+                    height: 6px;
+                    spacing: 6px;
+                    for index in root.shown-page-count: Rectangle {
+                        width: root.shown-page == index ? 20px : 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: root.shown-page == index ? Theme.accent : #FFFFFF75;
+                        animate width, background { duration: 180ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1.0); }
+                    }
+                }
+            }
+            if root.shown-page-count > 8: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: page-label.preferred-width + 20px;
+                height: 22px;
+                border-radius: 11px;
+                background: #0D1119A8;
+                border-width: 1px;
+                border-color: Theme.hairline;
+                page-label := Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: (root.shown-page + 1) + " / " + root.shown-page-count;
+                    color: Theme.paper;
+                    font-size: 11px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Schwebendes Glas-Dock mit integrierter Aktionsleiste
+        dock-panel := Rectangle {
+            x: 14px;
+            width: parent.width - 28px;
+            height: dock.height + 12px;
+            border-radius: 24px;
+            border-width: 1px;
+            border-color: Theme.hairline;
+            background: #14161AEF;
+            drop-shadow-blur: 12px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #00000040;
+
+            dock := Rectangle {
+                x: 6px;
+                y: 4px;
+                width: parent.width - 12px;
+                height: min(root.icon-size + 18px, 74px);
+
+                for cell in root.dock-apps: Rectangle {
+                    x: cell.slot * root.dock-width;
+                    width: root.dock-width;
+                    height: parent.height;
+                    if root.dock-target == cell.slot: Rectangle {
+                        x: 4px;
+                        y: 4px;
+                        width: parent.width - 8px;
+                        height: parent.height - 8px;
+                        border-radius: 16px;
+                        border-width: 1.5px;
+                        border-color: Theme.accent;
+                        background: Theme.accent-soft;
+                    }
+                    if cell.app.key == "": Rectangle {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 36px;
+                        height: self.width;
+                        border-radius: 11px;
+                        background: root.drag-slot >= 0 ? Theme.accent-soft : transparent;
+                        border-width: 1px;
+                        border-color: root.drag-slot >= 0 ? Theme.accent : transparent;
+                        animate background, border-color { duration: 140ms; }
+                        if !cell.reserved && root.drag-slot >= 0: Symbol {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            size: 16px;
+                            source: @image-url("icons/plus.svg");
+                            tint: root.drag-slot >= 0 ? Theme.accent : Theme.muted;
+                        }
+                    }
+                    if cell.app.key == "" && !cell.reserved: PressArea {
+                        accessible-role: button;
+                        accessible-label: "App zum Dock hinzufügen";
+                        accessible-action-default => { root.pick-app(cell.slot); }
+                        long-press-enabled: false;
+                        tapped => { root.pick-app(cell.slot); }
+                        swiped(x, y) => { root.swipe(x, y, dock-panel.x + dock.x + parent.x + self.pressed-x); }
+                    }
+                    if cell.app.key != "": AppTile {
+                        width: parent.width;
+                        height: parent.height;
+                        app: cell.app;
+                        icon-size: root.icon-size;
+                        label-visible: false;
+                        press-feedback: true;
+                        drag-enabled: true;
+                        ghosted: root.drag-slot == cell.slot && root.drag-origin == Origin.dock;
+                        tapped => { root.launch(cell.app.key); }
+                        menu => { root.app-menu(cell.app.key, Origin.dock, cell.slot); }
+                        swiped(x, y) => { root.swipe(x, y, dock-panel.x + dock.x + parent.x + self.pressed-x); }
+                        dragged(x, y) => { root.track-drag(cell, Origin.dock, dock-panel.x + dock.x + parent.x + x, dock-panel.y + dock.y + y); }
+                        dropped(x, y) => { root.finish-drag(dock-panel.x + dock.x + parent.x + x, dock-panel.y + dock.y + y); }
+                        cancelled => { root.cancel-drag(); }
+                    }
+                }
+            }
+
+
+        }
+    }
+
+    if root.drag-slot >= 0 && root.drag-folder.id == "": IconGlyph {
+        x: root.drag-x - self.width / 2;
+        y: root.drag-y - self.height / 2;
+        app: root.drag-app;
+        size: root.icon-size + 8px;
+        opacity: 0.92;
+    }
+    if root.drag-slot >= 0 && root.drag-folder.id != "": FolderGlyph {
+        x: root.drag-x - self.width / 2;
+        y: root.drag-y - self.height / 2;
+        folder: root.drag-folder;
+        size: root.icon-size + 8px;
+        opacity: 0.92;
+    }
+}

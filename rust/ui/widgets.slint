@@ -1,0 +1,103 @@
+import { LauncherButton, PressArea, Symbol, Theme, WidgetInfo, WidgetRect } from "components.slint";
+
+export component WidgetTile inherits Rectangle {
+    in property <WidgetInfo> widget;
+    in property <bool> editing;
+    in property <bool> active;
+    in property <bool> light;
+    callback remove();
+    callback resize(int);
+    callback dragged(length, length);
+    callback dropped(length, length);
+    callback cancelled();
+    callback layout(WidgetRect);
+
+    function emit-layout() {
+        root.layout({ id: root.widget.id, android-id: root.widget.android-id, x: root.x / 1px,
+            y: root.y / 1px, width: root.width / 1px, height: root.height / 1px,
+            visible: self.visible && !root.editing && root.active });
+    }
+
+    init => { root.emit-layout(); }
+    changed x => { root.emit-layout(); }
+    changed y => { root.emit-layout(); }
+    changed width => { root.emit-layout(); }
+    changed height => { root.emit-layout(); }
+    changed visible => { root.emit-layout(); }
+    changed editing => { root.emit-layout(); }
+    changed active => { root.emit-layout(); }
+
+    border-radius: 20px;
+    background: root.editing
+        ? (root.light ? #FFFFFFE6 : #1B1D21E6)
+        : #12131766;
+    border-width: 1px;
+    border-color: root.editing ? Theme.accent.with-alpha(0.65) : #FFFFFF14;
+    clip: true;
+
+    if root.editing: PressArea {
+        width: parent.width;
+        height: parent.height;
+        drag-enabled: true;
+        dragged(x, y) => { root.dragged(x, y); }
+        dropped(x, y) => { root.dropped(x, y); }
+        cancelled => { root.cancelled(); }
+    }
+
+    if root.editing: VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+        alignment: end;
+        Text {
+            text: root.widget.label;
+            color: root.light ? Theme.ink : Theme.paper;
+            font-size: 12px;
+            font-weight: 650;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            spacing: 5px;
+            LauncherButton {
+                width: 40px;
+                height: 32px;
+                light: root.light;
+                label: "−";
+                icon-only: false;
+                clicked => { root.resize(-1); }
+            }
+            LauncherButton {
+                width: 40px;
+                height: 32px;
+                light: root.light;
+                label: "+";
+                icon-only: false;
+                clicked => { root.resize(1); }
+            }
+            LauncherButton {
+                horizontal-stretch: 1;
+                height: 30px;
+                light: root.light;
+                label: "Löschen";
+                clicked => { root.remove(); }
+            }
+        }
+    }
+
+    if !root.widget.available: VerticalLayout {
+        padding: 12px;
+        alignment: center;
+        Symbol {
+            horizontal-alignment: center;
+            source: @image-url("icons/apps.svg");
+            size: 24px;
+            tint: root.light ? Theme.muted-light : Theme.muted;
+        }
+        Text {
+            horizontal-alignment: center;
+            text: "Widget nicht verfügbar";
+            color: root.light ? Theme.muted-light : Theme.muted;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+    }
+}
