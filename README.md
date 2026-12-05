@@ -4,6 +4,17 @@ HyperLaunch ist als Android-Standard-Start-App auswählbar. Die Oberfläche und 
 Layout laufen in Rust/Slint über eine `NativeActivity`; Kotlin verbindet sie mit
 den Android-Systemdiensten.
 
+## Schnellstart
+
+HyperLaunch ist ein eigenständiger Android-Launcher, kein vollständiger Ersatz für die Android-Systemoberfläche. Die App unterstützt einen reduzierten App-Drawer und einen klassischen Startbildschirm mit Dock, Ordnern und Widgets.
+
+1. APK bauen und auf einem Testgerät installieren (siehe unten).
+2. HyperLaunch in Android als Standard-Start-App auswählen.
+3. Über das Zahnrad den gewünschten Modus und das Aussehen einstellen.
+4. Optionale Systemfreigaben nur aktivieren, wenn du die entsprechende Funktion verwenden möchtest.
+
+Der aktuelle Gradle-Stand ist 0.2.1, Paket `com.hyperlauncher.app`, Android 8.0+ (API 26), Compile- und Target-SDK 35.
+
 ## Oberfläche
 
 Die Oberfläche nutzt bewusst wenige, flache Gestaltungsmittel: neutrales
@@ -86,6 +97,12 @@ Als Standard wählen: **Launcher-Einstellungen → Standard-Start-App wählen �
 HyperLaunch**. Die Android-Auswahl lässt sich auch mit
 `adb shell am start -a android.settings.HOME_SETTINGS` öffnen.
 
+## Berechtigungen und Grenzen
+
+Der Bedienungshilfen-Dienst ist eine sensible Android-Freigabe für das optionale Kontrollzentrum. Benachrichtigungszugriff wird für Benachrichtigungspunkte benötigt. Welche Systemschalter und Blur-Effekte funktionieren, kann von Android-Version und Hersteller abhängen.
+
+Teste HyperLaunch zuerst neben dem vorhandenen Launcher. Das Entfernen eines OEM-Launchers ist für die normale Nutzung nicht erforderlich und kann Systemfunktionen wie die Übersicht der letzten Apps beeinträchtigen. Ein mit dem Debug-Keystore signierter Release-Build ist für lokale Tests gedacht.
+
 ## Aufbau und Umfang
 
 - [`cli/`](cli/README.md) — JSON-Kommandos für HyperLaunch über ADB
@@ -101,3 +118,14 @@ und Organisation. Nach dem Entfernen des POCO Launchers entfallen dessen
 „Letzte Apps“-Übersicht und die POCO-gehosteten Widgets; Home, Zurück und die
 Android-Navigation bleiben nutzbar. Eigene Android-Widgets werden in
 HyperLaunch unterstützt; der Import des POCO-Layouts ist noch nicht enthalten.
+
+
+## Entwicklung und weitere Dokumentation
+
+- [AGENTS.md](AGENTS.md): Entwicklungsregeln und technische Invarianten.
+- [Kontrollzentrum-Analyse](docs/control-center-rea.md): Hintergrund zum Overlay.
+- Bei Änderungen am Launcher auf einem Testgerät App-Start, Home-Geste, beide Layout-Modi, Widget-Freigaben und verweigerte Berechtigungen prüfen.
+
+## Lizenz
+
+Eine separate Lizenzdatei liegt derzeit nicht im Repository.
