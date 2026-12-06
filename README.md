@@ -89,9 +89,18 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 Toolchain: JDK 17, SDK unter `~/Android/Sdk`, NDK 27.2.12479018 und
-`cargo-ndk`. Release verwendet den Debug-Keystore. Falls HyperOS die Installation
-über USB blockiert, kann die APK aus `app/build/outputs/apk/release/` nach
-`Download` auf dem Gerät kopiert und dort im Dateimanager installiert werden.
+`cargo-ndk`. Unter Arch/CachyOS:
+
+```bash
+sudo pacman -S --needed jdk17-openjdk android-tools
+cargo install cargo-ndk
+```
+
+Das Android SDK installierst du über Android Studio oder das AUR-Paket
+`android-sdk`; `android-tools` liefert `adb`. Release verwendet den
+Debug-Keystore. Falls HyperOS die Installation über USB blockiert, kann die APK
+aus `app/build/outputs/apk/release/` nach `Download` auf dem Gerät kopiert und
+dort im Dateimanager installiert werden.
 
 Als Standard wählen: **Launcher-Einstellungen → Standard-Start-App wählen →
 HyperLaunch**. Die Android-Auswahl lässt sich auch mit
